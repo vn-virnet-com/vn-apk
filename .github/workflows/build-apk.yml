@@ -1661,7 +1661,8 @@ jobs:
               }
 
               // Calan medya oturumlarini (Spotify, YouTube Music vb.) dogrudan durdurur; durdurdugumuz oturumlari kaydeder
-              private void recPauseSessions() {
+              private void recPauseSessions() { recPauseSessions(false); }
+              private void recPauseSessions(boolean record) {
                   try {
                       android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
                       java.util.List<android.media.session.MediaController> ls = msm.getActiveSessions(new android.content.ComponentName(this, NotifService.class));
@@ -1675,7 +1676,7 @@ jobs:
                                       || st == android.media.session.PlaybackState.STATE_BUFFERING
                                       || st == android.media.session.PlaybackState.STATE_CONNECTING) {
                                   mc.getTransportControls().pause();
-                                  if (!recHasCtl(mc)) recCtl.add(mc);
+                                  if (record && !recHasCtl(mc)) recCtl.add(mc);
                               }
                           } catch (Throwable ignored) { }
                       }
@@ -1725,10 +1726,10 @@ jobs:
                               return;
                           }
                           recFocusOn = true;
-                          recMusicWas = own ? false : am.isMusicActive();
+                          recMusicWas = own ? false : (am.isMusicActive() && am.getMode() == android.media.AudioManager.MODE_NORMAL);
                           // Once calan oturumlari tek tek durdur (odak istemeden once, yoksa kendiliginden durup listeden kacar)
                           recCtl.clear();
-                          recPauseSessions();
+                          recPauseSessions(true);
                           // Sesli mesaj dinlenirken odak ISTEMEYIZ: WebView kendi odagini kullanir, biz de istersek
                           // sesli mesaj susturulur, tekrar baslar, tekrar susar (sonsuz dongu). Dinlemede sadece
                           // diger uygulamanin oturumlari durdurulur ve her 300 ms'de tekrar durdurulur.
@@ -1766,15 +1767,30 @@ jobs:
                           hd.postDelayed(new Runnable() {
                               @Override public void run() {
                                   if (recFocusOn) return;
-                                  boolean played = false;
-                                  for (android.media.session.MediaController mc : mine) {
-                                      try {
-                                          android.media.session.PlaybackState ps = mc.getPlaybackState();
-                                          if (ps == null || ps.getState() != android.media.session.PlaybackState.STATE_PLAYING) mc.getTransportControls().play();
-                                          played = true;
-                                      } catch (Throwable ignored) { }
-                                  }
-                                  if (!played && was && !am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+                                  // Sadece HALA aktif oturum listesinde olan ve bizim durdurdugumuz (STATE_PAUSED) oturumlar devam eder.
+                                  // Kullanici uygulamayi kapattiysa (oturum yok / STOPPED / NONE) veya kendisi baska sey calmaya basladiysa dokunulmaz.
+                                  // Genel medya tusu (KEYCODE_MEDIA_PLAY) ARTIK GONDERILMEZ: Android onu en son calan uygulamaya (kapali olsa bile) iletip sarkiyi kendiliginden baslatiyordu.
+                                  if (mine.isEmpty()) return;
+                                  try {
+                                      android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                                      java.util.List<android.media.session.MediaController> ls = msm.getActiveSessions(new android.content.ComponentName(MainActivity.this, NotifService.class));
+                                      boolean otherPlaying = false;
+                                      for (android.media.session.MediaController c : ls) {
+                                          if (getPackageName().equals(c.getPackageName())) continue;
+                                          android.media.session.PlaybackState ps = c.getPlaybackState();
+                                          if (ps != null && ps.getState() == android.media.session.PlaybackState.STATE_PLAYING) otherPlaying = true;
+                                      }
+                                      if (otherPlaying) return; // kullanici zaten baska bir sey calmis
+                                      for (android.media.session.MediaController m : mine) {
+                                          for (android.media.session.MediaController c : ls) {
+                                              try {
+                                                  if (!c.getSessionToken().equals(m.getSessionToken())) continue;
+                                                  android.media.session.PlaybackState ps = c.getPlaybackState();
+                                                  if (ps != null && ps.getState() == android.media.session.PlaybackState.STATE_PAUSED) c.getTransportControls().play();
+                                              } catch (Throwable ignored) { }
+                                          }
+                                      }
+                                  } catch (Throwable ignored) { }
                               }
                           }, 300);
                       }
