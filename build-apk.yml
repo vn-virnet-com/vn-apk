@@ -1,0 +1,2040 @@
+name: APK Derle
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Proje dosyalarini olustur
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/vnapp"
+          cd "$RUNNER_TEMP/vnapp"
+          cat > settings.gradle <<'EOF_0'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "VN"
+          include ':app'
+          EOF_0
+          cat > build.gradle <<'EOF_1'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF_1
+          cat > gradle.properties <<'EOF_2'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF_2
+          mkdir -p app
+          cat > app/build.gradle <<'EOF_3'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.vn.app'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.vn.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode = ((project.findProperty('vc') ?: '3') as String).toInteger()
+                  versionName = ((project.findProperty('vn') ?: '1.2') as String)
+              }
+
+              signingConfigs {
+                  debug {
+                      storeFile file('../vn.keystore')
+                      storePassword 'vnapp123'
+                      keyAlias 'vn'
+                      keyPassword 'vnapp123'
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core:1.12.0'
+              implementation 'androidx.webkit:webkit:1.11.0'
+          }
+          EOF_3
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF_4'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.media.action.IMAGE_CAPTURE" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:usesCleartextTraffic="false"
+                  android:theme="@style/AppTheme">
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+
+                      <service
+                          android:name=".NotifService"
+                          android:exported="true"
+                          android:label="@string/app_name"
+                          android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                          <intent-filter>
+                              <action android:name="android.service.notification.NotificationListenerService" />
+                          </intent-filter>
+                      </service>
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|touchscreen|smallestScreenSize|screenLayout|uiMode|density|fontScale|layoutDirection|locale|colorMode|mcc|mnc"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_4
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/strings.xml <<'EOF_5'
+          <resources>
+              <string name="app_name">VN</string>
+          </resources>
+          EOF_5
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/styles.xml <<'EOF_6'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:statusBarColor">@android:color/black</item>
+                  <item name="android:navigationBarColor">@android:color/black</item>
+                  <item name="android:windowFullscreen">true</item>
+                  <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+              </style>
+          </resources>
+          EOF_6
+          mkdir -p app/src/main/res/values-v31 app/src/main/res/drawable
+          cat > app/src/main/res/values-v31/styles.xml <<'EOF_6B'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:statusBarColor">@android:color/black</item>
+                  <item name="android:navigationBarColor">@android:color/black</item>
+                  <item name="android:windowFullscreen">true</item>
+                  <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+                  <item name="android:windowSplashScreenBackground">@android:color/black</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+                  <item name="android:windowSplashScreenAnimationDuration">0</item>
+              </style>
+          </resources>
+          EOF_6B
+          cat > app/src/main/res/drawable/splash_empty.xml <<'EOF_6C'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#00000000" android:pathData="M0,0h1v1h-1z" />
+          </vector>
+          EOF_6C
+          mkdir -p app/src/main/res/xml
+          cat > app/src/main/res/xml/file_paths.xml <<'EOF_7'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <cache-path name="photos" path="photos/" />
+              <cache-path name="updates" path="updates/" />
+          </paths>
+          EOF_7
+          mkdir -p app/src/main/assets
+          # Acilis ekrani yazi tipi (Lexend). Inemezse uygulama otomatik kalin sistem fontuna doner.
+          curl -fsSL --retry 3 -o app/src/main/assets/lexend.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/lexend/Lexend%5Bwght%5D.ttf' || rm -f app/src/main/assets/lexend.ttf
+          mkdir -p app/src/main/java/com/vn/app
+          cat > app/src/main/java/com/vn/app/MainActivity.java <<'EOF_8'
+          package com.vn.app;
+
+          import android.Manifest;
+          import android.content.ContentValues;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
+          import android.net.ConnectivityManager;
+          import android.net.Network;
+          import android.os.Environment;
+          import android.util.Base64;
+          import android.webkit.WebResourceError;
+          import android.widget.FrameLayout;
+          import java.io.OutputStream;
+          import java.lang.ref.WeakReference;
+          import java.util.Random;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.ViewTreeObserver;
+          import android.app.Activity;
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.provider.Settings;
+          import android.graphics.Color;
+          import android.view.WindowManager;
+          import android.webkit.CookieManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.app.AlertDialog;
+          import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
+          import android.widget.TextView;
+          import android.widget.Toast;
+          import android.app.Dialog;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.ColorDrawable;
+          import android.graphics.drawable.GradientDrawable;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.Window;
+          import android.widget.ScrollView;
+
+          import androidx.core.content.FileProvider;
+
+          import java.io.BufferedReader;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.InputStreamReader;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import android.content.IntentFilter;
+          import android.os.BatteryManager;
+          import android.net.NetworkCapabilities;
+          import android.net.wifi.WifiInfo;
+          import android.net.wifi.WifiManager;
+          import android.telephony.SignalStrength;
+          import android.telephony.TelephonyManager;
+          import android.view.WindowInsets;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+
+          public class MainActivity extends Activity {
+
+              // Sitenin adresi. Degisirse sadece burayi guncelle.
+              private static final String SITE_URL = "https://vn-virnet-com.github.io/virnet/";
+              private static final String SITE_HOST = "vn-virnet-com.github.io";
+
+              private WebView webView;
+              private ValueCallback<Uri[]> fileCallback;
+              private Uri cameraUri;
+              private PermissionRequest pendingPerm;
+
+              private static final int FILE_REQ = 1;
+              private static final int CAMERA_REQ = 3;
+              private static final int PERM_REQ = 2;
+              private static final int STORAGE_REQ = 5;
+
+              static WeakReference<MainActivity> inst;
+              static volatile boolean bg = false;
+              // Telefonun sarja takildigi en son an (ms): site "saatlik net kullanim" olcumunde sarj olmamasini bununla dogrular
+              static volatile long lastChg = 0;
+              private android.content.BroadcastReceiver chgRx;
+
+              static void ping() {
+                  final MainActivity m = inst == null ? null : inst.get();
+                  if (m == null || m.webView == null) return;
+                  m.runOnUiThread(() -> m.webView.evaluateJavascript("window.vnNotifPing&&window.vnNotifPing()", null));
+              }
+              private SharedPreferences prefs;
+              private FrameLayout root;
+              // ===== ACILIS EKRANI (splash) =====
+              private FrameLayout splash;
+              private TextView splV, splN;
+              private final Handler splH = new Handler(Looper.getMainLooper());
+              private boolean splAnimDone = false, splPageReady = false, splEntryReady = false, splGone = false;
+              private LinearLayout offline;
+              private TextView offBtn;
+              private boolean loadFailed = false;
+              private boolean askedNotif = false;
+              private ConnectivityManager.NetworkCallback netCb;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  // Varsayilan: ekran goruntusu ve ekran kaydi KAPALI (son uygulamalarda onizleme siyah)
+                  getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
+                          WindowManager.LayoutParams.FLAG_SECURE);
+
+                  inst = new WeakReference<>(this);
+                  try {
+                      chgRx = new android.content.BroadcastReceiver() {
+                          @Override public void onReceive(Context c, Intent i) { lastChg = System.currentTimeMillis(); }
+                      };
+                      IntentFilter cf = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
+                      if (Build.VERSION.SDK_INT >= 33) registerReceiver(chgRx, cf, Context.RECEIVER_EXPORTED);
+                      else registerReceiver(chgRx, cf);
+                  } catch (Throwable t) { chgRx = null; }
+                  prefs = getSharedPreferences("vn", MODE_PRIVATE);
+                  themeBg = prefs.getInt("themeBg", 0xFF000000);
+                  getWindow().setStatusBarColor(themeBg);
+                  getWindow().setNavigationBarColor(themeBg);
+                  root = new FrameLayout(this);
+                  root.setBackgroundColor(themeBg);
+                  webView = new WebView(this) {
+                      @Override
+                      public void onWindowFocusChanged(boolean hasWindowFocus) {
+                          // Bildirim paneli acilirken yazi kutusu odagi kaybolmasin (klavye acikken)
+                          if (!hasWindowFocus && swallowWinFocus) return;
+                          super.onWindowFocusChanged(hasWindowFocus);
+                      }
+                  };
+                  root.addView(webView, new FrameLayout.LayoutParams(MP, MP));
+                  setContentView(root);
+                  setupEdgeToEdge();
+                  applyFullscreen();
+                  buildOffline();
+                  if (savedInstanceState == null) buildSplash();
+                  buildGate();
+                  webView.setVisibility(View.INVISIBLE); // guncelleme kontrolu bitene kadar site gizli
+
+                  WebSettings s = webView.getSettings();
+                  try { if (Build.VERSION.SDK_INT >= 26) webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
+                  s.setSaveFormData(false);
+                  try { webView.clearCache(true); webView.clearHistory(); webView.clearFormData(); } catch (Throwable ignored) { }
+                  s.setJavaScriptEnabled(true);
+                  s.setUserAgentString(s.getUserAgentString() + " VNApp/1");
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(true);
+                  s.setCacheMode(WebSettings.LOAD_DEFAULT);
+                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
+                  webView.setWebViewClient(new WebViewClient() {
+                                @Override
+                                public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                                    loadFailed = false;
+                                }
+
+                                @Override
+                                public void onPageFinished(WebView view, String url) {
+                                    if (!loadFailed) hideOffline();
+                                    splPageReady = true; splTry();
+                                }
+
+                                @Override
+                                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                                    if (request != null && request.isForMainFrame()) {
+                                        loadFailed = true;
+                                        showOffline();
+                                        splPageReady = true; splTry();
+                                    }
+                                }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          Uri uri = request.getUrl();
+                          String host = uri.getHost();
+                          if (host != null && host.equals(SITE_HOST)) {
+                              return false;
+                          }
+                          // Baska siteler (ornegin YouTube linkleri) tarayicida acilsin
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                          } catch (Exception ignored) { }
+                          return true;
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> handleWebPermission(request));
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = callback;
+
+                          // <input capture>: dogrudan kamera uygulamasini ac
+                          if (params.isCaptureEnabled() && wantsImage(params)) {
+                              if (launchCamera()) return true;
+                          }
+                          try {
+                              startActivityForResult(params.createIntent(), FILE_REQ);
+                          } catch (Exception e) {
+                              fileCallback = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  webView.addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public void setSecure(final boolean secure) {
+                          runOnUiThread(() -> {
+                              if (secure) {
+                                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                              } else {
+                                  getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                              }
+                          });
+                      }
+
+                      @JavascriptInterface
+                      public void setBarColor(final String hex) {
+                          runOnUiThread(() -> {
+                              try {
+                                  int c = Color.parseColor(hex);
+                                  themeBg = c | 0xFF000000;
+                                  prefs.edit().putInt("themeBg", themeBg).apply();
+                                  root.setBackgroundColor(themeBg);
+                                  offline.setBackgroundColor(themeBg);
+                                  if (splash != null) splash.setBackgroundColor(themeBg);
+                                  if (gate != null) gate.setBackgroundColor(themeBg);
+                                  getWindow().setStatusBarColor(c);
+                                  getWindow().setNavigationBarColor(c);
+                              } catch (Exception ignored) { }
+                          });
+                      }
+
+                                // Site, uygulamadan acildigini bu bilgiyle dogrular
+                                @JavascriptInterface
+                                public boolean isApp() { return true; }
+                                // Ses baloncugunu surukleyince sesi ayarlar (medya sesi, sistem paneli cikmaz)
+                                @JavascriptInterface
+                                public void setVol(final int level) {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                            if (am == null) return;
+                                            int mx = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                                            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(0, Math.min(mx, level)), 0);
+                                            pushVol();
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
+                                // Sesli mesaj kaydi basladi/bitti: baska uygulamada calan sarkiyi durdurur, kayit bitince kaldigi yerden devam ettirir
+                                @JavascriptInterface
+                                public void recHold(final boolean on) {
+                                    runOnUiThread(() -> recMusicHold(on));
+                                }
+                                // Sesli mesaj dinlenirken: baska uygulamada calan muzigi durdurur (sadece alcaltmaz), bitince devam ettirir
+                                @JavascriptInterface
+                                public void kbWas(final boolean on) { kbWasOpen = on; }
+                                @JavascriptInterface
+                                public void shadeDone() { shadeWatch = false; swallowWinFocus = false; }
+                                @JavascriptInterface
+                                public void audHold(final boolean on) {
+                                    runOnUiThread(() -> recMusicHold(on, true));
+                                }
+                                // Bildirim paneli kapaninca klavyeyi geri getirir
+                                @JavascriptInterface
+                                public void showIme() {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            webView.requestFocus();
+                                            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (im != null) im.showSoftInput(webView, 0);
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
+                                // Telefonun ust bildirim panelini acar
+                                @JavascriptInterface
+                                public void openShade() {
+                                    runOnUiThread(() -> {
+                                        shadeOpened();
+                                        try {
+                                            Object sb = getSystemService("statusbar");
+                                            if (sb == null) return;
+                                            Class<?> k = Class.forName("android.app.StatusBarManager");
+                                            k.getMethod(Build.VERSION.SDK_INT <= 16 ? "expand" : "expandNotificationsPanel").invoke(sb);
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
+                                // Telefona gelen bildirimler (JSON dizisi, yeniden eskiye)
+                                @JavascriptInterface
+                                public String notifs() { return NotifService.list(getApplicationContext()); }
+                                @JavascriptInterface
+                                public void clearNotifs() { NotifService.clear(getApplicationContext()); }
+                                // Sitenin kendi ust bar yuksekligi (dp)
+                                @JavascriptInterface
+                                public int barDp() { return fsBarDp; }
+
+                                // Pil + ag durumu (JSON): {"bat":73,"chg":false,"net":"wifi|cell|eth|other|none","lvl":0-4 veya -1}
+                                @JavascriptInterface
+                                public String sys() {
+                                    try {
+                                        int bat = -1;
+                                        boolean chg = false;
+                                        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                                        if (b != null) {
+                                            int l = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                                            int sc = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                                            if (l >= 0 && sc > 0) bat = l * 100 / sc;
+                                            int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                                            chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
+                                            if (chg) lastChg = System.currentTimeMillis();
+                                        }
+                                        String net = "none";
+                                        int lvl = -1;
+                                        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                                        Network n = cm.getActiveNetwork();
+                                        NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+                                        if (nc != null) {
+                                            if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                                                net = "wifi";
+                                                try {
+                                                    WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                                                    WifiInfo wi = wm == null ? null : wm.getConnectionInfo();
+                                                    if (wi != null && wi.getRssi() > -127) lvl = WifiManager.calculateSignalLevel(wi.getRssi(), 5);
+                                                } catch (Throwable ignored) { }
+                                            } else if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                                                net = "cell";
+                                                if (Build.VERSION.SDK_INT >= 28) {
+                                                    try {
+                                                        TelephonyManager tm = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+                                                        SignalStrength ss = tm == null ? null : tm.getSignalStrength();
+                                                        if (ss != null) lvl = ss.getLevel();
+                                                    } catch (Throwable ignored) { }
+                                                }
+                                            } else if (nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                                                net = "eth";
+                                            } else {
+                                                net = "other";
+                                            }
+                                        }
+                                        return "{\"bat\":" + bat + ",\"chg\":" + chg + ",\"net\":\"" + net + "\",\"lvl\":" + lvl + ",\"bt\":" + btHeadset() + ",\"lc\":" + lastChg + ",\"mus\":" + musicOn() + "}";
+                                    } catch (Throwable t) {
+                                        return "{}";
+                                    }
+                                }
+
+                                // Anlik pil akimi (mA) + tahmini tam kapasite (mAh): site saatlik % tuketimi bunlardan hesaplar
+                                @JavascriptInterface
+                                public String batNow() {
+                                    try {
+                                        BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+                                        if (bm == null) return "{}";
+                                        long cur = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+                                        long cnt = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+                                        int pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                                        boolean chg = false;
+                                        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                                        if (b != null) {
+                                            int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                                            chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
+                                        }
+                                        // Birim: cogu cihaz uA verir, bazilari mA; isaret cihaza gore degisir, buyuklugu al
+                                        double ma = (cur == Long.MIN_VALUE) ? 0 : Math.abs((double) cur);
+                                        if (ma > 10000) ma /= 1000.0;
+                                        double cap = (cnt > 0 && cnt != Long.MIN_VALUE && pct >= 5) ? cnt / (pct / 100.0) : 0;
+                                        if (cap > 100000) cap /= 1000.0;
+                                        return "{\"ma\":" + ma + ",\"cap\":" + cap + ",\"chg\":" + chg + "}";
+                                    } catch (Throwable t) {
+                                        return "{}";
+                                    }
+                                }
+
+                                // Fotografi galeriye (Pictures/VN) kaydeder
+                                @JavascriptInterface
+                                public boolean saveFile(String name, String mime, String b64) {
+                                    try {
+                                        return saveToGallery(name, mime, Base64.decode(b64, Base64.DEFAULT));
+                                    } catch (Throwable t) {
+                                        return false;
+                                    }
+                                }
+                            }, "VNApp");
+
+                  if (savedInstanceState != null) {
+                      webView.restoreState(savedInstanceState);
+                  } else {
+                      webView.loadUrl(SITE_URL);
+                  }
+
+                  checkForUpdate();
+                  checkGate();
+              }
+
+              // ===================== BILDIRIM ERISIMI ZORUNLU =====================
+              // Bildirim erisimi (NotificationListener) izni verilmeden uygulama acilmaz
+              private LinearLayout gate;
+              
+              private boolean notifAccessOn() {
+                  try {
+                      return androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(getPackageName());
+                  } catch (Throwable t) {
+                      return false;
+                  }
+              }
+              
+              private void buildGate() {
+                  gate = new LinearLayout(this);
+                  gate.setOrientation(LinearLayout.VERTICAL);
+                  gate.setGravity(Gravity.CENTER);
+                  gate.setPadding(dp(32), dp(32), dp(32), dp(32));
+                  gate.setBackgroundColor(themeBg);
+                  gate.setClickable(true);
+                  gate.setVisibility(View.GONE);
+                  gate.addView(label("Bildirim eri\u015fimi gerekli", 22, 0xFFFFFFFF, true), lp(MP, WC, 0));
+                  gate.addView(label("Devam etmek i\u00e7in VN'ye bildirim eri\u015fimi izni vermelisin. A\u00e7\u0131lan ekranda VN'yi a\u00e7.", 14, 0xFF9B9B9B, false), lp(MP, WC, 12));
+                  gate.addView(button("\u0130zin ver", true, v -> openNotifSettings()), lp(dp(200), dp(50), 28));
+                  gate.addView(label("Anahtar gri ve kapal\u0131ysa: Uygulama bilgisi'ni a\u00e7, sa\u011f \u00fcstteki \u22EE men\u00fcs\u00fcnden \"K\u0131s\u0131tl\u0131 ayarlara izin ver\"i se\u00e7, sonra tekrar dene.", 12, 0xFF9B9B9B, false), lp(MP, WC, 24));
+                  gate.addView(button("Uygulama bilgisi", false, v -> openAppInfo()), lp(dp(200), dp(44), 6));
+                  root.addView(gate, new FrameLayout.LayoutParams(MP, MP));
+              }
+              
+              private void checkGate() {
+                  if (gate == null) return;
+                  boolean ok = notifAccessOn();
+                  gate.setVisibility(ok ? View.GONE : View.VISIBLE);
+                  if (ok && Build.VERSION.SDK_INT >= 24) {
+                      try {
+                          android.service.notification.NotificationListenerService.requestRebind(
+                                  new android.content.ComponentName(this, NotifService.class));
+                      } catch (Throwable ignored) { }
+                  }
+              }
+              
+              private void openNotifSettings() {
+                  try {
+                      Intent i;
+                      if (Build.VERSION.SDK_INT >= 30) {
+                          i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                          i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                                  new android.content.ComponentName(this, NotifService.class).flattenToString());
+                      } else {
+                          i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                      }
+                      startActivity(i);
+                  } catch (Exception e) {
+                      try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (Exception ignored) { }
+                  }
+              }
+              
+              private void openAppInfo() {
+                  try {
+                      startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                  } catch (Exception ignored) { }
+              }
+              // =================== BILDIRIM ERISIMI SONU ===================
+              
+              private boolean saveToGallery(String name, String mime, byte[] data) throws Exception {
+                  if (mime == null || mime.isEmpty()) mime = "image/jpeg";
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      ContentValues v = new ContentValues();
+                      v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                      v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                      v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/VN");
+                      v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                      Uri u = getContentResolver().insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                      if (u == null) return false;
+                      OutputStream os = getContentResolver().openOutputStream(u);
+                      os.write(data);
+                      os.close();
+                      v.clear();
+                      v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                      getContentResolver().update(u, v, null, null);
+                      return true;
+                  }
+                  if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                      runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, STORAGE_REQ));
+                      return false;
+                  }
+                  File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "VN");
+                  if (!dir.exists()) dir.mkdirs();
+                  File f = new File(dir, name);
+                  FileOutputStream fo = new FileOutputStream(f);
+                  fo.write(data);
+                  fo.close();
+                  sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(f)));
+                  return true;
+              }
+
+              // ===================== ACILIS EKRANI =====================
+              // Tema renginde duz zemin + ortada Lexend kalin "VN". Iki harf bagimsiz ve rastgele araliklarla
+              // yanip soner, 1,5 sn'de ikisi de tamamen soner; sonra zemin 0,5 sn'de solarak siteye (PIN ekranina) yer verir.
+              private static final int SPL_BLINK_MS = 1500;
+              private static final int SPL_FADE_MS = 500;
+
+              private Typeface splashFont() {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 26) {
+                          return new Typeface.Builder(getAssets(), "lexend.ttf")
+                                  .setFontVariationSettings("'wght' 700").build();
+                      }
+                      return Typeface.createFromAsset(getAssets(), "lexend.ttf");
+                  } catch (Throwable t) {
+                      return null;
+                  }
+              }
+
+              private TextView splLetter(String ch) {
+                  TextView t = new TextView(this);
+                  t.setText(ch);
+                  t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 96);
+                  t.setTextColor(mix(themeBg, 0xFFFFFFFF, 0.96f));
+                  t.setIncludeFontPadding(false);
+                  t.setGravity(Gravity.CENTER);
+                  Typeface f = splashFont();
+                  if (f != null) t.setTypeface(f);
+                  else { t.setTypeface(Typeface.DEFAULT_BOLD); t.getPaint().setFakeBoldText(true); }
+                  return t;
+              }
+
+              private void buildSplash() {
+                  splash = new FrameLayout(this);
+                  splash.setBackgroundColor(themeBg);
+                  splash.setClickable(true);
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  row.setGravity(Gravity.CENTER);
+                  splV = splLetter("V");
+                  splN = splLetter("N");
+                  row.addView(splV, new LinearLayout.LayoutParams(WC, WC));
+                  row.addView(splN, new LinearLayout.LayoutParams(WC, WC));
+                  splash.addView(row, new FrameLayout.LayoutParams(WC, WC, Gravity.CENTER));
+                  root.addView(splash, new FrameLayout.LayoutParams(MP, MP));
+
+                  // Zamanlayici ilk cizimden sonra baslar (acilistaki gecikme animasyonu yemesin)
+                  splash.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                      @Override public boolean onPreDraw() {
+                          splash.getViewTreeObserver().removeOnPreDrawListener(this);
+                          splStart();
+                          return true;
+                      }
+                  });
+                  // Guvenlik: site cok gec gelirse bile en fazla 8 sn sonra ekrani ac
+                  splH.postDelayed(() -> { splAnimDone = true; splPageReady = true; splEntryReady = true; splTry(); }, 8000);
+              }
+
+              // Bir harf: acik baslar, rastgele araliklarla ters cevrilir, sonda KAPALI biter
+              private void splBlink(final View v, Random r, int endAt) {
+                  int t = 40 + r.nextInt(120);
+                  boolean on = true;
+                  while (t < endAt - 60) {
+                      final boolean next = !on;
+                      splH.postDelayed(() -> { if (!splGone) v.setAlpha(next ? 1f : 0f); }, t);
+                      on = next;
+                      t += 35 + r.nextInt(130);
+                  }
+                  if (on) splH.postDelayed(() -> v.setAlpha(0f), endAt);
+              }
+
+              private void splStart() {
+                  Random r = new Random();
+                  splBlink(splV, r, SPL_BLINK_MS - r.nextInt(120));
+                  splBlink(splN, r, SPL_BLINK_MS - r.nextInt(120));
+                  splH.postDelayed(() -> {
+                      if (splV != null) splV.setAlpha(0f);
+                      if (splN != null) splN.setAlpha(0f);
+                      splAnimDone = true;
+                      splTry();
+                  }, SPL_BLINK_MS);
+              }
+
+              // Animasyon bitti + site/guncelleme karari hazir -> zemini 0,5 sn'de erit
+              private void splTry() {
+                  if (splash == null || splGone || !splAnimDone || !splPageReady || !splEntryReady) return;
+                  splGone = true;
+                  splH.postDelayed(() -> {
+                      if (splash == null) return;
+                      splash.animate().alpha(0f).setDuration(SPL_FADE_MS).withEndAction(() -> {
+                          try { root.removeView(splash); } catch (Throwable ignored) { }
+                          splash = null; splV = null; splN = null;
+                      }).start();
+                  }, 120);
+              }
+              // ===================== INTERNET YOK EKRANI =====================
+              private void buildOffline() {
+                  offline = new LinearLayout(this);
+                  offline.setOrientation(LinearLayout.VERTICAL);
+                  offline.setGravity(Gravity.CENTER);
+                  offline.setPadding(dp(32), dp(32), dp(32), dp(32));
+                  offline.setBackgroundColor(themeBg);
+                  offline.setClickable(true);
+                  offline.setVisibility(View.GONE);
+
+                  View ic = new WifiOffView(this);
+                  ic.setBackground(round(0xFFFFFFFF, 36));
+                  offline.addView(ic, new LinearLayout.LayoutParams(dp(72), dp(72)));
+                  offline.addView(label("Ba\u011flant\u0131 yok", 22, 0xFFFFFFFF, true), lp(MP, WC, 22));
+                  offline.addView(label("\u0130nternet ba\u011flant\u0131n\u0131 kontrol et, sonra tekrar dene.", 14, 0xFF9B9B9B, false), lp(MP, WC, 8));
+                  offBtn = button("Tekrar dene", true, v -> retryLoad());
+                  offline.addView(offBtn, lp(dp(200), dp(50), 28));
+                  root.addView(offline, new FrameLayout.LayoutParams(MP, MP));
+
+                  try {
+                      ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                      netCb = new ConnectivityManager.NetworkCallback() {
+                          @Override
+                          public void onAvailable(Network n) {
+                              runOnUiThread(() -> {
+                                  if (offline != null && offline.getVisibility() == View.VISIBLE) retryLoad();
+                              });
+                          }
+                      };
+                      cm.registerDefaultNetworkCallback(netCb);
+                  } catch (Exception ignored) { }
+              }
+
+              private void showOffline() {
+                  if (offline == null) return;
+                  offBtn.postDelayed(() -> {
+                      offBtn.setText("Tekrar dene");
+                      offBtn.setAlpha(1f);
+                  }, 600);
+                  offline.setVisibility(View.VISIBLE);
+              }
+
+              private void hideOffline() {
+                  if (offline != null) offline.setVisibility(View.GONE);
+              }
+
+              private void retryLoad() {
+                  offBtn.setText("Ba\u011flan\u0131yor...");
+                  offBtn.setAlpha(0.6f);
+                  loadFailed = false;
+                  webView.loadUrl(SITE_URL);
+              }
+
+              static class WifiOffView extends View {
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  WifiOffView(Context c) {
+                      super(c);
+                      p.setStrokeCap(Paint.Cap.ROUND);
+                  }
+                  @Override
+                  protected void onDraw(Canvas cv) {
+                      float w = getWidth(), h = getHeight(), u = w / 72f;
+                      float cx = w / 2f, cy = h * 0.66f;
+                      p.setColor(0xFF000000);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(4.5f * u);
+                      for (int i = 1; i <= 3; i++) {
+                          float r = i * 10f * u;
+                          cv.drawArc(new RectF(cx - r, cy - r, cx + r, cy + r), 230f, 80f, false, p);
+                      }
+                      p.setStyle(Paint.Style.FILL);
+                      cv.drawCircle(cx, cy, 3.4f * u, p);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setColor(0xFFFFFFFF);
+                      p.setStrokeWidth(10f * u);
+                      cv.drawLine(w * 0.24f, h * 0.22f, w * 0.76f, h * 0.78f, p);
+                      p.setColor(0xFF000000);
+                      p.setStrokeWidth(4.5f * u);
+                      cv.drawLine(w * 0.24f, h * 0.22f, w * 0.76f, h * 0.78f, p);
+                  }
+              }
+              // =================== INTERNET YOK EKRANI SONU ===================
+
+              private boolean wantsImage(WebChromeClient.FileChooserParams params) {
+                  String[] types = params.getAcceptTypes();
+                  if (types == null) return false;
+                  for (String t : types) {
+                      if (t != null && t.startsWith("image")) return true;
+                  }
+                  return false;
+              }
+
+              private boolean launchCamera() {
+                  try {
+                      File dir = new File(getCacheDir(), "photos");
+                      if (!dir.exists()) dir.mkdirs();
+                      File f = File.createTempFile("vn_", ".jpg", dir);
+                      cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+
+                      Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                      i.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                      i.setClipData(ClipData.newRawUri("", cameraUri));
+                      i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      startActivityForResult(i, CAMERA_REQ);
+                      return true;
+                  } catch (Exception e) {
+                      cameraUri = null;
+                      return false;
+                  }
+              }
+
+              // ===================== IZINLER (acilista hepsi istenir; Yakindaki cihazlar ZORUNLU) =====================
+              private static final int NEARBY_REQ = 6;
+              private static final int ALL_REQ = 7;
+              private boolean permsAsked = false;
+              private boolean permBusy = false;
+              private android.app.AlertDialog nearbyDlg;
+
+              private boolean hasNearby() {
+                  return Build.VERSION.SDK_INT < 31
+                          || checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED;
+              }
+
+              // Bluetooth kulaklik (A2DP / SCO / BLE) bagli mi?
+              private boolean btHeadset() {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return false;
+                      for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                          int t = d.getType();
+                          if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true;
+                          if (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) return true;
+                      }
+                  } catch (Throwable ignored) { }
+                  return false;
+              }
+
+              // Sitenin ihtiyaci olan tum izinler: mikrofon, bildirim, yakindaki cihazlar
+              private void askAllPerms() {
+                  if (Build.VERSION.SDK_INT < 23) return;
+                  java.util.ArrayList<String> need = new java.util.ArrayList<>();
+                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+                  if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                      need.add("android.permission.POST_NOTIFICATIONS");
+                      askedNotif = true;
+                  }
+                  if (!hasNearby()) {
+                      need.add("android.permission.BLUETOOTH_CONNECT");
+                      prefs.edit().putBoolean("nearbyAsked", true).apply();
+                  }
+                  if (need.isEmpty()) return;
+                  permBusy = true;
+                  requestPermissions(need.toArray(new String[0]), ALL_REQ);
+              }
+
+              // Yakindaki cihazlar izni verilene kadar kapatilamayan pencere: once izin ister, kalici reddedildiyse Ayarlar'a gonderir
+              private void enforceNearby() {
+                  if (hasNearby()) {
+                      if (nearbyDlg != null) { try { nearbyDlg.dismiss(); } catch (Throwable ignored) { } nearbyDlg = null; }
+                      return;
+                  }
+                  if (permBusy || isFinishing()) return;
+                  if (nearbyDlg != null && nearbyDlg.isShowing()) return;
+                  final boolean blocked = prefs.getBoolean("nearbyAsked", false)
+                          && !shouldShowRequestPermissionRationale("android.permission.BLUETOOTH_CONNECT");
+                  android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+                  b.setCancelable(false);
+                  b.setTitle("Yakındaki cihazlar izni gerekli");
+                  b.setMessage(blocked
+                          ? "Uygulamanın çalışması için Yakındaki cihazlar iznini Ayarlar'dan açman gerekiyor."
+                          : "Uygulamanın çalışması için Yakındaki cihazlar izni zorunlu.");
+                  b.setPositiveButton(blocked ? "Ayarları aç" : "İzin ver", (dlg, which) -> {
+                      nearbyDlg = null;
+                      if (blocked) {
+                          try {
+                              startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                          } catch (Exception ignored) { }
+                      } else {
+                          prefs.edit().putBoolean("nearbyAsked", true).apply();
+                          permBusy = true;
+                          requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, NEARBY_REQ);
+                      }
+                  });
+                  nearbyDlg = b.create();
+                  nearbyDlg.show();
+              }
+              // =================== IZINLER SONU ===================
+
+              // Sitenin mikrofon istegi (sesli mesaj): once Android iznini iste, sonra siteye ver
+              private void handleWebPermission(PermissionRequest request) {
+                  boolean wantsAudio = false;
+                  for (String r : request.getResources()) {
+                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsAudio = true;
+                  }
+                  if (!wantsAudio) {
+                      request.deny();
+                      return;
+                  }
+                  if (Build.VERSION.SDK_INT >= 23
+                          && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      if (pendingPerm != null) pendingPerm.deny();
+                      pendingPerm = request;
+                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERM_REQ);
+                  } else {
+                      request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == ALL_REQ || requestCode == NEARBY_REQ) {
+                      permBusy = false;
+                      new Handler(Looper.getMainLooper()).post(this::enforceNearby);
+                      return;
+                  }
+                  if (requestCode == PERM_REQ && pendingPerm != null) {
+                      boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+                      if (ok) {
+                          pendingPerm.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                      } else {
+                          pendingPerm.deny();
+                      }
+                      pendingPerm = null;
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == CAMERA_REQ && fileCallback != null) {
+                      Uri[] result = null;
+                      if (resultCode == RESULT_OK && cameraUri != null) {
+                          result = new Uri[]{cameraUri};
+                      }
+                      fileCallback.onReceiveValue(result);
+                      fileCallback = null;
+                      return;
+                  }
+                  if (requestCode == FILE_REQ && fileCallback != null) {
+                      Uri[] result = null;
+                      if (resultCode == RESULT_OK && data != null) {
+                          result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                      }
+                      fileCallback.onReceiveValue(result);
+                      fileCallback = null;
+                      return;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  webView.saveState(outState);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+
+              // ===================== OTOMATIK GUNCELLEME =====================
+              // __REPO__ derleme sirasinda otomatik olarak bu GitHub deposunun adiyla degisir.
+              private static final String UPDATE_REPO = "__REPO__";
+              private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
+              private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+              private File pendingApk;
+              private Dialog updDialog;
+              private LinearLayout updBox;
+              private TextView updPct;
+              private View updFillV;
+              private View updRestV;
+              private boolean downloading = false;
+              private boolean updateShown = false;
+              private int themeBg = 0xFF000000; // sitenin tema rengi (setBarColor ile gelir)
+
+              private int dp(int v) {
+                  return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+              }
+
+              private int mix(int c, int with, float t) {
+                  int r = (int) (Color.red(c) * (1 - t) + Color.red(with) * t);
+                  int g = (int) (Color.green(c) * (1 - t) + Color.green(with) * t);
+                  int b = (int) (Color.blue(c) * (1 - t) + Color.blue(with) * t);
+                  return Color.rgb(r, g, b);
+              }
+
+              private GradientDrawable round(int color, int radiusDp) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(color);
+                  g.setCornerRadius(dp(radiusDp));
+                  return g;
+              }
+
+              private LinearLayout.LayoutParams lp(int w, int h, int topDp) {
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+                  p.topMargin = dp(topDp);
+                  return p;
+              }
+
+              private TextView label(String text, int sp, int color, boolean bold) {
+                  TextView t = new TextView(this);
+                  t.setText(text);
+                  t.setTextSize(sp);
+                  t.setTextColor(color);
+                  t.setGravity(Gravity.CENTER);
+                  if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+                  return t;
+              }
+
+              private TextView button(String text, boolean primary, View.OnClickListener l) {
+                  TextView b = label(text, 15, primary ? 0xFF000000 : 0xFF9B9B9B, primary);
+                  if (primary) b.setBackground(round(0xFFFFFFFF, 14));
+                  b.setOnClickListener(l);
+                  return b;
+              }
+
+              private View iconCircle(String glyph) {
+                  TextView t = label(glyph, 26, 0xFF000000, true);
+                  t.setBackground(round(0xFFFFFFFF, 28));
+                  t.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(56)));
+                  return t;
+              }
+
+              // Tema renginde, yuvarlak koseli kart seklinde bir pencere olusturur
+              private Dialog openCard() {
+                  if (updDialog != null) {
+                      try { updDialog.dismiss(); } catch (Exception ignored) { }
+                  }
+                  updBox = new LinearLayout(this);
+                  updBox.setOrientation(LinearLayout.VERTICAL);
+                  updBox.setGravity(Gravity.CENTER_HORIZONTAL);
+                  updBox.setPadding(dp(24), dp(28), dp(24), dp(24));
+                  GradientDrawable bg = round(mix(themeBg, 0xFFFFFFFF, 0.08f), 26);
+                  bg.setStroke(dp(1), mix(themeBg, 0xFFFFFFFF, 0.16f));
+                  updBox.setBackground(bg);
+
+                  Dialog d = new Dialog(this);
+                  d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+                  d.setContentView(updBox);
+                  Window w = d.getWindow();
+                  if (w != null) {
+                      w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                      w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                      w.setDimAmount(0.65f);
+                      int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(380));
+                      w.setLayout(width, WC);
+                  }
+                  updDialog = d;
+                  return d;
+              }
+
+              private int installedCode() {
+                  try {
+                      android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+                      return (int) (Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode);
+                  } catch (Exception e) {
+                      return 0;
+                  }
+              }
+
+              private String[] fetchUpdate() throws Exception {
+                  URL u = new URL("https://api.github.com/repos/" + UPDATE_REPO + "/releases/latest");
+                  HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                  c.setConnectTimeout(6000);
+                  c.setReadTimeout(6000);
+                  c.setRequestProperty("Accept", "application/vnd.github+json");
+                  c.setRequestProperty("User-Agent", "VN-App");
+                  if (c.getResponseCode() != 200) return null;
+                  BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                  StringBuilder sb = new StringBuilder();
+                  String line;
+                  while ((line = r.readLine()) != null) sb.append(line);
+                  r.close();
+
+                  JSONObject j = new JSONObject(sb.toString());
+                  int remote = Integer.parseInt(j.optString("tag_name", "").replaceAll("[^0-9]", ""));
+                  if (remote <= installedCode()) return null;
+
+                  String apkUrl = null;
+                  JSONArray assets = j.optJSONArray("assets");
+                  if (assets != null) {
+                      for (int i = 0; i < assets.length(); i++) {
+                          JSONObject a = assets.getJSONObject(i);
+                          if (a.optString("name").endsWith(".apk")) {
+                              apkUrl = a.optString("browser_download_url");
+                              break;
+                          }
+                      }
+                  }
+                  if (apkUrl == null) return null;
+                  return new String[]{"1." + remote, j.optString("body", ""), apkUrl};
+              }
+
+              // Site, guncelleme kontrolu bitene kadar gizli kalir; guncelleme yoksa (veya kontrol edilemediyse) acilir
+              private void allowEntry() {
+                  if (webView != null) webView.setVisibility(View.VISIBLE);
+                  splEntryReady = true; splTry();
+              }
+
+              private void checkForUpdate() {
+                  lastUpdCheck = System.currentTimeMillis();
+                  new Thread(() -> {
+                      String[] r = null;
+                      try {
+                          r = fetchUpdate();
+                      } catch (Exception ignored) { }
+                      final String[] res = r;
+                      runOnUiThread(() -> {
+                          if (res == null) allowEntry();
+                          else showUpdateDialog(res[0], res[1], res[2]);
+                      });
+                  }).start();
+              }
+
+              // ===== UYGULAMA ACIKKEN PERIYODIK GUNCELLEME KONTROLU =====
+              private static final long UPD_EVERY_MS = 5 * 60 * 1000L;   // on planda 5 dakikada bir
+              private static final long UPD_MIN_GAP_MS = 60 * 1000L;     // uygulamaya donuste en az 1 dk arayla
+              private long lastUpdCheck = 0;
+              private boolean updChecking = false;
+              private final Handler updH = new Handler(Looper.getMainLooper());
+              private final Runnable updTick = new Runnable() {
+                  @Override public void run() {
+                      quietUpdateCheck();
+                      updH.postDelayed(this, UPD_EVERY_MS);
+                  }
+              };
+
+              private void startUpdateWatch() {
+                  updH.removeCallbacks(updTick);
+                  long wait = Math.max(0, UPD_MIN_GAP_MS - (System.currentTimeMillis() - lastUpdCheck));
+                  updH.postDelayed(updTick, wait);
+              }
+
+              private void stopUpdateWatch() {
+                  updH.removeCallbacks(updTick);
+              }
+
+              // Guncelleme yoksa / kontrol edilemezse hicbir sey gostermez; varsa mevcut guncelleme penceresini acar
+              private void quietUpdateCheck() {
+                  if (updateShown || updChecking || isFinishing() || pendingApk != null) return;
+                  updChecking = true;
+                  lastUpdCheck = System.currentTimeMillis();
+                  new Thread(() -> {
+                      String[] r = null;
+                      try { r = fetchUpdate(); } catch (Exception ignored) { }
+                      final String[] res = r;
+                      runOnUiThread(() -> {
+                          updChecking = false;
+                          if (res != null) showUpdateDialog(res[0], res[1], res[2]);
+                      });
+                  }).start();
+              }
+              // GitHub'in otomatik commit mesajlarini ("Update x", "Add files via upload"...) gosterme
+              private String cleanNotes(String s) {
+                  if (s == null) return null;
+                  s = s.trim();
+                  if (s.isEmpty() || s.startsWith("Uygulamanin yeni")) return null;
+                  if (s.length() < 80 && s.matches("(?s)(Update|Create|Delete|Add|Upload|Merge|Rename|Revert)\\b.*")) return null;
+                  return s;
+              }
+
+              private void showUpdateDialog(String version, String notes, final String url) {
+                  if (isFinishing() || updateShown) return;
+                  updateShown = true;
+                  splEntryReady = true; splPageReady = true; splTry();
+                  if (webView != null) webView.setVisibility(View.INVISIBLE);
+                  Dialog d = openCard();
+                  renderOffer(version, notes, url);
+                  d.setCancelable(false);
+                  d.setCanceledOnTouchOutside(false);
+                  d.show();
+                  updBox.setAlpha(0f);
+                  updBox.setScaleX(0.93f);
+                  updBox.setScaleY(0.93f);
+                  updBox.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).start();
+              }
+
+              private void renderOffer(String version, String notes, final String url) {
+                  LinearLayout b = updBox;
+                  b.removeAllViews();
+                  b.addView(iconCircle("\u2193"));
+                  b.addView(label("G\u00fcncelleme gerekli", 20, 0xFFFFFFFF, true), lp(MP, WC, 18));
+                  b.addView(label("S\u00fcr\u00fcm " + version, 13, 0xFF9B9B9B, false), lp(MP, WC, 4));
+                  b.addView(label("Devam etmek i\u00e7in uygulamay\u0131 g\u00fcncellemelisin.", 14, 0xFFCFCFCF, false), lp(MP, WC, 12));
+
+                  String n = cleanNotes(notes);
+                  if (n != null) {
+                      TextView nt = label(n, 14, 0xFFCFCFCF, false);
+                      nt.setGravity(Gravity.START);
+                      nt.setLineSpacing(0, 1.15f);
+                      nt.setPadding(dp(14), dp(12), dp(14), dp(12));
+                      ScrollView sv = new ScrollView(this) {
+                          @Override
+                          protected void onMeasure(int w, int h) {
+                              super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(dp(150), View.MeasureSpec.AT_MOST));
+                          }
+                      };
+                      sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                      sv.setBackground(round(0x14FFFFFF, 14));
+                      sv.addView(nt);
+                      b.addView(sv, lp(MP, WC, 16));
+                  }
+
+                  b.addView(button("G\u00fcncelle", true, v -> startDownload(url)), lp(MP, dp(50), 22));
+              }
+
+              private void renderReady(final File apk) {
+                  if (updDialog == null) return;
+                  updDialog.setCancelable(false);
+                  LinearLayout b = updBox;
+                  b.removeAllViews();
+                  b.addView(iconCircle("\u2713"));
+                  b.addView(label("G\u00fcncelleme indirildi", 20, 0xFFFFFFFF, true), lp(MP, WC, 18));
+                  b.addView(label("Kurulumu tamamlamak i\u00e7in Y\u00fckle'ye bas.", 14, 0xFF9B9B9B, false), lp(MP, WC, 6));
+                  b.addView(button("Y\u00fckle", true, v -> installApk(apk)), lp(MP, dp(50), 22));
+              }
+
+              private void updateProgressUi(int pct) {
+                  if (updPct == null || updFillV == null || updRestV == null) return;
+                  updPct.setText("%" + pct);
+                  ((LinearLayout.LayoutParams) updFillV.getLayoutParams()).weight = pct;
+                  ((LinearLayout.LayoutParams) updRestV.getLayoutParams()).weight = 100 - pct;
+                  updFillV.requestLayout();
+                  updRestV.requestLayout();
+              }
+
+              private void renderError(final String url) {
+                  downloading = false;
+                  if (updDialog == null) return;
+                  updDialog.setCancelable(false);
+                  LinearLayout b = updBox;
+                  b.removeAllViews();
+                  b.addView(iconCircle("!"));
+                  b.addView(label("\u0130ndirilemedi", 20, 0xFFFFFFFF, true), lp(MP, WC, 18));
+                  b.addView(label("\u0130nternet ba\u011flant\u0131n\u0131 kontrol edip tekrar dene.", 14, 0xFF9B9B9B, false), lp(MP, WC, 6));
+                  b.addView(button("Tekrar dene", true, v -> startDownload(url)), lp(MP, dp(50), 22));
+              }
+
+              private void startDownload(final String url) {
+                  if (downloading || updDialog == null) return;
+                  downloading = true;
+                  updDialog.setCancelable(false);
+
+                  LinearLayout b = updBox;
+                  b.removeAllViews();
+                  b.addView(iconCircle("\u2193"));
+                  b.addView(label("\u0130ndiriliyor", 20, 0xFFFFFFFF, true), lp(MP, WC, 18));
+                  updPct = label("%0", 34, 0xFFFFFFFF, true);
+                  b.addView(updPct, lp(MP, WC, 8));
+
+                  LinearLayout track = new LinearLayout(this);
+                  track.setOrientation(LinearLayout.HORIZONTAL);
+                  track.setBackground(round(0x26FFFFFF, 4));
+                  updFillV = new View(this);
+                  updFillV.setBackground(round(0xFFFFFFFF, 4));
+                  updRestV = new View(this);
+                  track.addView(updFillV, new LinearLayout.LayoutParams(0, MP, 0f));
+                  track.addView(updRestV, new LinearLayout.LayoutParams(0, MP, 100f));
+                  b.addView(track, lp(MP, dp(8), 14));
+
+                  b.addView(label("L\u00fctfen uygulamay\u0131 kapatma", 13, 0xFF9B9B9B, false), lp(MP, WC, 16));
+
+                  new Thread(() -> {
+                      try {
+                          File dir = new File(getCacheDir(), "updates");
+                          if (!dir.exists()) dir.mkdirs();
+                          final File out = new File(dir, "VN.apk");
+                          if (out.exists()) out.delete();
+
+                          HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                          c.setConnectTimeout(15000);
+                          c.setReadTimeout(30000);
+                          c.setRequestProperty("User-Agent", "VN-App");
+                          int total = c.getContentLength();
+                          InputStream in = c.getInputStream();
+                          FileOutputStream fo = new FileOutputStream(out);
+                          byte[] buf = new byte[16384];
+                          long done = 0;
+                          int n, lastPct = -1;
+                          while ((n = in.read(buf)) > 0) {
+                              fo.write(buf, 0, n);
+                              done += n;
+                              if (total > 0) {
+                                  final int pct = (int) (done * 100 / total);
+                                  if (pct != lastPct) {
+                                      lastPct = pct;
+                                      runOnUiThread(() -> updateProgressUi(pct));
+                                  }
+                              }
+                          }
+                          fo.close();
+                          in.close();
+
+                          runOnUiThread(() -> {
+                              downloading = false;
+                              renderReady(out);
+                              installApk(out);
+                          });
+                      } catch (Exception e) {
+                          runOnUiThread(() -> renderError(url));
+                      }
+                  }).start();
+              }
+
+              private void installApk(File apk) {
+                  if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                      // Ilk seferde Android "bu uygulamaya yukleme izni ver" ekranini acar
+                      pendingApk = apk;
+                      Toast.makeText(this, "G\u00fcncellemeyi y\u00fcklemek i\u00e7in bu uygulamaya izin ver, sonra geri d\u00f6n.", Toast.LENGTH_LONG).show();
+                      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                              Uri.parse("package:" + getPackageName())));
+                      return;
+                  }
+                  try {
+                      Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apk);
+                      Intent i = new Intent(Intent.ACTION_VIEW);
+                      i.setDataAndType(uri, "application/vnd.android.package-archive");
+                      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(i);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "G\u00fcncelleme ba\u015flat\u0131lamad\u0131.", Toast.LENGTH_LONG).show();
+                  }
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  applyFullscreen();
+                  checkGate();
+                  if (!permsAsked) { permsAsked = true; askAllPerms(); }
+                  enforceNearby();
+                  if (pendingApk != null && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+                      File f = pendingApk;
+                      pendingApk = null;
+                      installApk(f);
+                  }
+              }
+              // =================== OTOMATIK GUNCELLEME SONU ===================
+
+              // ===================== TAM EKRAN (kendi ust bar) =====================
+              // true yapilirsa alttaki gezinme cubugu da gizlenir (kaydirinca gecici gorunur)
+              private static final boolean HIDE_NAV_BAR = false;
+              private volatile int fsBarDp = 0;
+
+              // Icerigi ekranin en ustune (cent alani dahil) kadar uzatir. Ust bosluk 0: sitenin kendi ust bari orayi kaplar.
+              // Alt: gezinme cubugu veya klavye (hangisi buyukse). Yanlar: cubuk / cent.
+              private void setupEdgeToEdge() {
+                  try {
+                      WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                      ViewCompat.setOnApplyWindowInsetsListener(root, (v, wi) -> {
+                          Insets b = wi.getInsets(WindowInsetsCompat.Type.systemBars()
+                                  | WindowInsetsCompat.Type.displayCutout()
+                                  | WindowInsetsCompat.Type.ime());
+                          v.setPadding(b.left, 0, b.right, b.bottom);
+                          return WindowInsetsCompat.CONSUMED;
+                      });
+                      ViewCompat.requestApplyInsets(root);
+                  } catch (Throwable ignored) { }
+              }
+              private void applyFullscreen() {
+                  try {
+                      Window w = getWindow();
+                      if (Build.VERSION.SDK_INT >= 28) {
+                          WindowManager.LayoutParams lp = w.getAttributes();
+                          lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                          w.setAttributes(lp);
+                      }
+                      w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                      w.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+                      WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
+                      c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      int types = WindowInsetsCompat.Type.statusBars();
+                      if (HIDE_NAV_BAR) types |= WindowInsetsCompat.Type.navigationBars();
+                      c.hide(types);
+
+                      // Sitenin kendi ust barinin yuksekligi = sistem durum cubugu (veya ekran girintisi / notch) yuksekligi
+                      float d = getResources().getDisplayMetrics().density;
+                      int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+                      int px = id > 0 ? getResources().getDimensionPixelSize(id) : Math.round(24 * d);
+                      if (Build.VERSION.SDK_INT >= 28) {
+                          WindowInsets wi = w.getDecorView().getRootWindowInsets();
+                          if (wi != null && wi.getDisplayCutout() != null) {
+                              px = Math.max(px, wi.getDisplayCutout().getSafeInsetTop());
+                          }
+                      }
+                      fsBarDp = Math.round(px / d);
+                  } catch (Throwable ignored) { }
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) applyFullscreen(); // klavye / bildirim cekmecesi sonrasi barlar yeniden gizlensin
+                  if (!hasFocus) { if (shadeState == 1) shadeState = 2; }
+                  else {
+                      swallowWinFocus = false;
+                      if (shadeState == 2) shadeState = 0;
+                  }
+              }
+
+              // ===== Bildirim paneli kapaninca yazi kutusu odagini (klavyeyi) geri ver =====
+              // 0: yok, 1: panel acildi, 2: pencere odagi gitti (panel acik)
+              private int shadeState = 0;
+              private int shadeSeq = 0;
+              private volatile boolean kbWasOpen = false;
+              private volatile boolean swallowWinFocus = false;
+
+              private void shadeOpened() {
+                  shadeState = 1;
+                  swallowWinFocus = kbWasOpen;
+                  shadeWatch = kbWasOpen;
+                  if (shadeWatch) shadeRefocus();
+                  final int sq = ++shadeSeq;
+                  // Panel acilmasina ragmen pencere odagi hic gitmezse bayraklari birak
+                  fgH.postDelayed(() -> { if (shadeSeq == sq && shadeState == 1) { shadeState = 0; swallowWinFocus = false; } }, 2500);
+              }
+
+              // Nota tusuyla panel acildiysa: uygulamaya ilk dokunuslarina kadar (JS shadeDone() der)
+              // her 100 ms'de yazi kutusu odagi + klavye gittiyse geri verilir. Arka plana gidince / 10 dk sonra durur.
+              private volatile boolean shadeWatch = false;
+              private int shadeLoopSeq = 0;
+              private void shadeRefocus() {
+                  final int sq = ++shadeLoopSeq;
+                  final long t0 = android.os.SystemClock.uptimeMillis();
+                  final Runnable r = new Runnable() {
+                      @Override public void run() {
+                          if (!shadeWatch || sq != shadeLoopSeq) return;
+                          if (android.os.SystemClock.uptimeMillis() - t0 > 600000) {
+                              shadeWatch = false;
+                              evalJs("window.__vnShadeEnd&&window.__vnShadeEnd()");
+                              return;
+                          }
+                          if (hasWindowFocus() && !stoppedNow) {
+                              evalJs("window.__vnRefocus&&window.__vnRefocus()");
+                              try {
+                                  webView.requestFocus();
+                                  android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                  if (im != null) im.showSoftInput(webView, 0);
+                              } catch (Throwable ignored) { }
+                          }
+                          fgH.postDelayed(this, 100);
+                      }
+                  };
+                  fgH.postDelayed(r, 100);
+              }
+
+              // ===================== ARKA PLANA GIDINCE GIZLE (3828 PIN'i) =====================
+              // Galeri / kamera / harici uygulama acarken (geri donulecek) gizleme yapma
+              private boolean suppressHide = false;
+              private boolean hideOnReturn = false;
+              private boolean stoppedNow = false;
+              private final Handler fgH = new Handler(Looper.getMainLooper());
+
+              @Override
+              public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+                  suppressHide = true;
+                  // Acma basarisiz olursa (activity hic durmazsa) bayrak takili kalmasin
+                  fgH.postDelayed(() -> { if (!stoppedNow) suppressHide = false; }, 2000);
+                  super.startActivityForResult(intent, requestCode, options);
+              }
+
+              // Telefon ses seviyesi degisince siteye haber verir (ses baloncugu)
+              private android.content.BroadcastReceiver volRx;
+
+              private boolean headphonesOn() {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return false;
+                      for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                          int t = d.getType();
+                          if (t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+                                  || t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+                                  || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true;
+                          if (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) return true;
+                      }
+                  } catch (Throwable ignored) { }
+                  return false;
+              }
+
+              private android.media.AudioFocusRequest recFocusReq = null;
+              private boolean recFocusOn = false;
+              private boolean recMusicWas = false;
+              private final android.media.AudioManager.OnAudioFocusChangeListener recFocusCb = new android.media.AudioManager.OnAudioFocusChangeListener() {
+                  @Override public void onAudioFocusChange(int change) {
+                      // Tutma suresince baska bir uygulama calmaya calisirsa hemen tekrar durdur
+                      if (recFocusOn && change != android.media.AudioManager.AUDIOFOCUS_GAIN) {
+                          try { recPauseSessions(); } catch (Throwable ignored) { }
+                      }
+                  }
+              };
+
+              private boolean musicOn() {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      return am != null && am.isMusicActive();
+                  } catch (Throwable t) { return false; }
+              }
+
+              private void sendMediaKey(int code) {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return;
+                      long t = android.os.SystemClock.uptimeMillis();
+                      am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0));
+                      am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0));
+                  } catch (Throwable ignored) { }
+              }
+
+              private final java.util.ArrayList<android.media.session.MediaController> recCtl = new java.util.ArrayList<android.media.session.MediaController>();
+
+              private boolean recHasCtl(android.media.session.MediaController mc) {
+                  for (android.media.session.MediaController c : recCtl) {
+                      try { if (c.getSessionToken().equals(mc.getSessionToken())) return true; } catch (Throwable ignored) { }
+                  }
+                  return false;
+              }
+
+              // Calan medya oturumlarini (Spotify, YouTube Music vb.) dogrudan durdurur; durdurdugumuz oturumlari kaydeder
+              private void recPauseSessions() { recPauseSessions(false); }
+              private void recPauseSessions(boolean record) {
+                  try {
+                      android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                      java.util.List<android.media.session.MediaController> ls = msm.getActiveSessions(new android.content.ComponentName(this, NotifService.class));
+                      for (android.media.session.MediaController mc : ls) {
+                          try {
+                              if (getPackageName().equals(mc.getPackageName())) continue;
+                              android.media.session.PlaybackState ps = mc.getPlaybackState();
+                              if (ps == null) continue;
+                              int st = ps.getState();
+                              if (st == android.media.session.PlaybackState.STATE_PLAYING
+                                      || st == android.media.session.PlaybackState.STATE_BUFFERING
+                                      || st == android.media.session.PlaybackState.STATE_CONNECTING) {
+                                  mc.getTransportControls().pause();
+                                  if (record && !recHasCtl(mc)) recCtl.add(mc);
+                              }
+                          } catch (Throwable ignored) { }
+                      }
+                  } catch (Throwable ignored) { }
+              }
+
+              // Tutma suresince her 300 ms'de bir: kullanici baska uygulamada calmayi baslatsa bile tekrar durdurur
+              private final android.os.Handler recGuardHd = new android.os.Handler(android.os.Looper.getMainLooper());
+              private final Runnable recGuardRun = new Runnable() {
+                  @Override public void run() {
+                      if (!recFocusOn) return;
+                      recPauseSessions();
+                      recGuardHd.postDelayed(this, 300);
+                  }
+              };
+
+              // on=true: ses kaydi basladi -> arkaplandaki muzigi durdur. on=false: kayit bitti -> muzigi geri ver
+              private boolean recFocusHas = false;
+              private void recFocusGrab(android.media.AudioManager am) {
+                  recFocusHas = true;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      recFocusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                              .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                      .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                      .build())
+                              .setOnAudioFocusChangeListener(recFocusCb)
+                              .build();
+                      am.requestAudioFocus(recFocusReq);
+                  } else {
+                      am.requestAudioFocus(recFocusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                  }
+              }
+
+              private void recMusicHold(boolean on) { recMusicHold(on, false); }
+
+              // own=true: sesli mesaj dinleniyor (kendi sesimiz caliyor, isMusicActive() bu yuzden guvenilmez)
+              private void recMusicHold(boolean on, boolean own) {
+                  try {
+                      final android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return;
+                      final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
+                      if (on) {
+                          if (recFocusOn) {
+                              // Dinleme tutmasi sirasinda kayit basladiysa simdi odagi da al
+                              if (!own && !recFocusHas) recFocusGrab(am);
+                              return;
+                          }
+                          recFocusOn = true;
+                          recMusicWas = own ? false : (am.isMusicActive() && am.getMode() == android.media.AudioManager.MODE_NORMAL);
+                          // Once calan oturumlari tek tek durdur (odak istemeden once, yoksa kendiliginden durup listeden kacar)
+                          recCtl.clear();
+                          recPauseSessions(true);
+                          // Sesli mesaj dinlenirken odak ISTEMEYIZ: WebView kendi odagini kullanir, biz de istersek
+                          // sesli mesaj susturulur, tekrar baslar, tekrar susar (sonsuz dongu). Dinlemede sadece
+                          // diger uygulamanin oturumlari durdurulur ve her 300 ms'de tekrar durdurulur.
+                          if (!own) recFocusGrab(am);
+                          recGuardHd.removeCallbacks(recGuardRun);
+                          recGuardHd.postDelayed(recGuardRun, 300);
+                          if (recMusicWas) {
+                              // Hala caliyorsa (oturum listesinde yoksa) medya tusuyla durdur
+                              hd.postDelayed(new Runnable() {
+                                  @Override public void run() {
+                                      if (recFocusOn && am.isMusicActive()) {
+                                          recPauseSessions();
+                                          if (am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                                      }
+                                  }
+                              }, 250);
+                          }
+                      } else {
+                          if (!recFocusOn) return;
+                          recFocusOn = false;
+                          recGuardHd.removeCallbacks(recGuardRun);
+                          if (recFocusHas) {
+                              recFocusHas = false;
+                              if (Build.VERSION.SDK_INT >= 26) {
+                                  if (recFocusReq != null) am.abandonAudioFocusRequest(recFocusReq);
+                                  recFocusReq = null;
+                              } else {
+                                  am.abandonAudioFocus(recFocusCb);
+                              }
+                          }
+                          final boolean was = recMusicWas;
+                          recMusicWas = false;
+                          final java.util.ArrayList<android.media.session.MediaController> mine = new java.util.ArrayList<android.media.session.MediaController>(recCtl);
+                          recCtl.clear();
+                          hd.postDelayed(new Runnable() {
+                              @Override public void run() {
+                                  if (recFocusOn) return;
+                                  // Sadece HALA aktif oturum listesinde olan ve bizim durdurdugumuz (STATE_PAUSED) oturumlar devam eder.
+                                  // Kullanici uygulamayi kapattiysa (oturum yok / STOPPED / NONE) veya kendisi baska sey calmaya basladiysa dokunulmaz.
+                                  // Genel medya tusu (KEYCODE_MEDIA_PLAY) ARTIK GONDERILMEZ: Android onu en son calan uygulamaya (kapali olsa bile) iletip sarkiyi kendiliginden baslatiyordu.
+                                  if (mine.isEmpty()) return;
+                                  try {
+                                      android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                                      java.util.List<android.media.session.MediaController> ls = msm.getActiveSessions(new android.content.ComponentName(MainActivity.this, NotifService.class));
+                                      boolean otherPlaying = false;
+                                      for (android.media.session.MediaController c : ls) {
+                                          if (getPackageName().equals(c.getPackageName())) continue;
+                                          android.media.session.PlaybackState ps = c.getPlaybackState();
+                                          if (ps != null && ps.getState() == android.media.session.PlaybackState.STATE_PLAYING) otherPlaying = true;
+                                      }
+                                      if (otherPlaying) return; // kullanici zaten baska bir sey calmis
+                                      for (android.media.session.MediaController m : mine) {
+                                          for (android.media.session.MediaController c : ls) {
+                                              try {
+                                                  if (!c.getSessionToken().equals(m.getSessionToken())) continue;
+                                                  android.media.session.PlaybackState ps = c.getPlaybackState();
+                                                  if (ps != null && ps.getState() == android.media.session.PlaybackState.STATE_PAUSED) c.getTransportControls().play();
+                                              } catch (Throwable ignored) { }
+                                          }
+                                      }
+                                  } catch (Throwable ignored) { }
+                              }
+                          }, 300);
+                      }
+                  } catch (Throwable ignored) { }
+              }
+
+              private void pushVol() {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return;
+                      int v = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                      int mx = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                      evalJs("window.vnVol&&window.vnVol(" + v + "," + mx + "," + (headphonesOn() ? 1 : 0) + ")");
+                  } catch (Throwable ignored) { }
+              }
+
+              private void startVolWatch() {
+                  if (volRx != null) return;
+                  try {
+                      volRx = new android.content.BroadcastReceiver() {
+                          @Override
+                          public void onReceive(Context c, Intent i) {
+                              try {
+                                  if (i != null && "android.media.VOLUME_CHANGED_ACTION".equals(i.getAction())
+                                          && i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) == android.media.AudioManager.STREAM_MUSIC) pushVol();
+                              } catch (Throwable ignored) { }
+                          }
+                      };
+                      IntentFilter f = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+                      if (Build.VERSION.SDK_INT >= 33) registerReceiver(volRx, f, Context.RECEIVER_EXPORTED);
+                      else registerReceiver(volRx, f);
+                  } catch (Throwable t) { volRx = null; }
+              }
+
+              private void stopVolWatch() {
+                  if (volRx == null) return;
+                  try { unregisterReceiver(volRx); } catch (Throwable ignored) { }
+                  volRx = null;
+              }
+
+              // Ses tuslarini uygulama yakalar: telefonun kendi ses paneli cikmaz, sadece sitedeki baloncuk gorunur
+              @Override
+              public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+                  int kc = e.getKeyCode();
+                  if (kc == android.view.KeyEvent.KEYCODE_VOLUME_UP || kc == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+                      try {
+                          android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                          // Gercek arama / iletisim modunda sistem kendi halletsin
+                          if (am != null && am.getMode() == android.media.AudioManager.MODE_NORMAL) {
+                              if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                                  am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                                          kc == android.view.KeyEvent.KEYCODE_VOLUME_UP ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER, 0);
+                                  pushVol();
+                              }
+                              return true;
+                          }
+                      } catch (Throwable ignored) { }
+                  }
+                  return super.dispatchKeyEvent(e);
+              }
+
+              private void evalJs(String js) {
+                  try { if (webView != null) webView.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+              }
+
+              @Override
+              protected void onStart() {
+                  super.onStart();
+                  bg = false;
+                  stoppedNow = false;
+                  evalJs("window.__pbBg&&window.__pbBg(false)");
+                  suppressHide = false;
+                  startUpdateWatch();
+                  startVolWatch();
+                  if (hideOnReturn) {
+                      hideOnReturn = false;
+                      // Site (yalnizca 3828 ile girildiyse) ekrani gizler ve donuste PIN sorar
+                      evalJs("window.__vnBg&&window.__vnBg();window.__vnFg&&window.__vnFg()");
+                  }
+              }
+
+              @Override
+              protected void onStop() {
+                  super.onStop();
+                  bg = true;
+                  stoppedNow = true;
+                  swallowWinFocus = false;
+                  shadeWatch = false;
+                  evalJs("window.__pbBg&&window.__pbBg(true)");
+                  stopUpdateWatch();
+                  stopVolWatch();
+                  if (!suppressHide) {
+                      hideOnReturn = true;
+                      evalJs("window.__vnBg&&window.__vnBg()");
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  try { recMusicHold(false); } catch (Throwable ignored) { }
+                  if (chgRx != null) { try { unregisterReceiver(chgRx); } catch (Throwable ignored) { } chgRx = null; }
+                  if (netCb != null) {
+                      try {
+                          ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb);
+                      } catch (Exception ignored) { }
+                  }
+                  if (isFinishing()) {
+                      if (inst != null && inst.get() == this) inst = null;
+                      try {
+                          try { webView.clearCache(true); webView.clearHistory(); webView.clearFormData(); } catch (Throwable ignored) { }
+                          root.removeView(webView);
+                          webView.destroy();
+                      } catch (Exception ignored) { }
+                  }
+                  super.onDestroy();
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  CookieManager.getInstance().flush();
+              }
+          }
+          EOF_8
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/java/com/vn/app/NotifService.java <<'EOF_22'
+          package com.vn.app;
+          
+          import android.app.Notification;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.service.notification.NotificationListenerService;
+          import android.service.notification.StatusBarNotification;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          
+          // Telefona gelen bildirimleri toplar; site (durum cubugundaki kirmizi nokta) bunlari VNApp.notifs() ile okur
+          public class NotifService extends NotificationListenerService {
+          
+              private static final String PREF = "vn_notifs";
+              private static final String KEY = "list";
+              private static final int MAX = 50;
+              private static final Object LOCK = new Object();
+          
+              static String list(Context c) {
+                  synchronized (LOCK) {
+                      return c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, "[]");
+                  }
+              }
+          
+              static void clear(Context c) {
+                  synchronized (LOCK) {
+                      c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY, "[]").apply();
+                  }
+              }
+          
+              private static String s(CharSequence cs, int max) {
+                  if (cs == null) return "";
+                  String t = cs.toString().trim();
+                  return t.length() > max ? t.substring(0, max) : t;
+              }
+          
+              @Override
+              public void onNotificationPosted(StatusBarNotification sbn) {
+                  try {
+                      if (sbn == null) return;
+                      Notification n = sbn.getNotification();
+                      if (n == null) return;
+                      String pkg = sbn.getPackageName();
+                      if (pkg == null || getPackageName().equals(pkg)) return;
+                      if ((n.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
+                      String cat = n.category;
+                      if (Notification.CATEGORY_TRANSPORT.equals(cat) || Notification.CATEGORY_PROGRESS.equals(cat)
+                              || Notification.CATEGORY_SERVICE.equals(cat)) return;
+                      Bundle ex = n.extras;
+                      if (ex == null) return;
+                      String title = s(ex.getCharSequence(Notification.EXTRA_TITLE), 120);
+                      CharSequence big = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
+                      String text = s(big != null ? big : ex.getCharSequence(Notification.EXTRA_TEXT), 400);
+                      if (title.isEmpty() && text.isEmpty()) return;
+                      String app = pkg;
+                      try {
+                          PackageManager pm = getPackageManager();
+                          app = s(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)), 60);
+                      } catch (Exception ignored) { }
+                      String key = sbn.getKey();
+                      if (key == null) key = pkg + "|" + sbn.getId();
+          
+                      synchronized (LOCK) {
+                          SharedPreferences sp = getSharedPreferences(PREF, Context.MODE_PRIVATE);
+                          JSONArray old = new JSONArray(sp.getString(KEY, "[]"));
+                          JSONArray out = new JSONArray();
+                          JSONObject o = new JSONObject();
+                          o.put("k", key);
+                          o.put("a", app);
+                          o.put("t", title);
+                          o.put("x", text);
+                          o.put("ts", System.currentTimeMillis());
+                          out.put(o);
+                          for (int i = 0; i < old.length() && out.length() < MAX; i++) {
+                              JSONObject p = old.getJSONObject(i);
+                              if (key.equals(p.optString("k"))) {
+                                  // ayni bildirim aynen yeniden gonderildiyse yeni sayma
+                                  if (title.equals(p.optString("t")) && text.equals(p.optString("x"))) return;
+                                  continue;
+                              }
+                              out.put(p);
+                          }
+                          sp.edit().putString(KEY, out.toString()).apply();
+                      }
+                      MainActivity.ping();
+                  } catch (Throwable ignored) { }
+              }
+          }
+          EOF_22
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          echo "iVBORw0KGgoAAAANSUhEUgAAAJAAAACQBAMAAAAVaP+LAAAAGFBMVEX////+/v78/Pz39/e7u7s9PT0CAgIAAABo/BndAAAD1ElEQVR42u2YvXbbNhiGn0/x1lj4qKRT0kiKrSmD4/6sPnb3OlOvoLfX40uIT3IBcpXOlgR3jUSAbjeb6EBLoiQqRs/p6VK8E0lAD1+8xAcSgqSkpKSkpKSkpKSkpKT/XP3+o12kdtzqAWFSb+0DjPsT6U43L8/dTtC2tOrcG7SHk3/g6LAHhMty1fjkFOB965f2r2G6cflulNdBe7XbH7wFyny4ujL4Dgiz340//q3W8YdjYPaJHSBCDki7t7y36edAEBwHl7rMxEi+GvYy4NVhcamSZaGz7NC6NZJlakZoVpx1aneULNvg1EEYB+jrYnnBq4KbGMAcoOvB6k5Q+dQDSG/RxXzrAJkpQHHU0S89tbojlwMUr5agTCAE7wAxh9NokL80dc9yawDMqEqjeCexIIxziHluq7OO7ym4eQUWc+h7kaDw0gNki8yOHSDX3QeDxYnEOnI5IP60urPpVBEtisMMbC8SZC8NIKY6W48IpDiXSJAEcgjPfT0isxr6wGdxoPIbC2jmq0WoNosAyIoTjQNV1YY/6QHtPhCCDbXmgd1paW/tzP71FkRUAckEMKPVqkLmzm/yKEeSOyA8syB/GAWXm7WJNhhpFKjc9w604yETBeTzGojip0xjQNUCgD9S2mceQvDrjs3ARjnCjw2IGH2Y4ObDatmpSvp8xyKwCZoAhAPf+vMhIrf2JhAzsFGg0kwdkHn8VkQ+VClJDIh9D2hx1D1zEEJtPXXX6kDCDkuboJt5FZKpZtHHGunOAmhxEuVIrgDCs6pic2oguTA5SPh+FAOqQtL+jSr4z6/q9fPGAmS372JAVUj4rYiA1oU6IBw+XmsQbr7ugnQ6AOZjWW/LX1gDqO9qhCOudLkMbBRouL1QQIzGDC0Y50AywG8UGvOvbA7gokD7y2oKLmy0VSlJFgPC52Hh7dPmrd0LG+KKFvBDXbxTtoZQFhfqYkFVSIDMu1uN7o2NdrQKab49jNJeGBcJWoQU2n663ehe2lhHSBWSC001FRg2W2oA5Q8hjbtNP5jeNT+4BlCoyk3mpukHQd6riwMhkwChbaeNYUzuGy01gYqq3Gzz4wkMNRI0bzuHn5gdM8Zd2zwOVIU02wUqzVDjQPhJCKV3u74X/MxuV08z6EprH1jblsJY4xzRdutfDw6oPSo3tnGg8t7LdR2keZ7X3ovhfryo7EcctcZlUeuoPsvWvkL82G5uIfYaQfnw6dVqKOXdNcCHUHuu4x9nUZtYRb+8X3zy86nGbEVF1+bca4Dx2nZ5Isb9G/tuyTT9+ZCUlJSUlJSUlJT0/9PfV9CUZwkEE4cAAAAASUVORK5CYII=" | base64 -d > app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          echo "MIIJ3AIBAzCCCYYGCSqGSIb3DQEHAaCCCXcEgglzMIIJbzCCBaYGCSqGSIb3DQEHAaCCBZcEggWTMIIFjzCCBYsGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFIjIJMvVe+1aKxNEnz26ozqbP1kXAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQPFJJblnKO4elej087vpvaASCBNA8aOPZxVWUZBBs+dqWKgeaLbcaUcTmBpMXaBQK/ibiTNNetXi2YPh0+WjD52Mc9ulol+mCMTlp1GM00gQP6cY7CbfJjK1hyZ8x6gel8YLvb3qmh5f0WDTj2GUuSRKextEMVkoTniNy0LWJ5mstqmHViPl4aDvnFv5YH8auwUM1OOkZHbPi7UJskyHKMlO5D+D529eNMXUEhxUkKfceri8Vd6L/5IhkEqx80+ivxjNHtKUMLDOH1KTypdY672uEMOh2T79err2c+PvT7T/7PGXVOA/ierxeayxfqfW1DV/+mZ5Jtpcx+iEx6b2S5bb9po7mFyXXt+UluP04rmZHFH9RISEtUCAbcTFqXWYtne4N51y0qawuR2s2jRUgPcYnopUi6rtutwaRnV2SW5VWWdyOmsg9IRDwhjNEMRZR20irKInJ5dv1cYs23Y+Sy9l9UvRjTFGAeH6JbrtZE402+5oQ194frFDlKg7jblpAB8Y5zUCqgZCGRYzY5V8q3mYXMPYW8OE+ZerTMdj2NdM6chHuleUqc7eW31kT2y5DhJPEBP4gg3iudybo5K0JDeFXRwG7YEWmeLBKLp743K1DcjEuJBY9iQIRvO0fdOOZlunhW0FVs5kzcJ6No7ccUGOEFdRDNmdQKaLpAw5uU3tt/o6Y6X0RsSSedhbhi6yOk8L4afkqGAIPi+wdxyjPcITUWWFqmpNInIlEIEYDHAPLPrtq9o3xK62qy86WFa/ZkznnsPWslBOj6zQeYIr4YXZnchrZKDSeHLEjR3DgufPD7lzOLH9VSw8UujuSMEpt4EsfcE+OPX927dX0tyWXaXQZOI0PRGG8zy0ljqYqkUnMh0y9c2I8ON7RtsuaAWyuVv2UJJhmbgUQY8BPbdLLttU/e6D5ZdQh03OH8ejgJg/jg3wrY2enQv9NAK9mtcRKCMdLr00aXALxvCoE8dwqWmRPo07cJf8PWav56F2X/uzJ+Ps4/mPRqKDkLXTSixnS4M41hydbDAMAGxabCjhnznLfRZyRvWSrg2EDUvfC3e5OeCPne7hDFQ+iJWLUcraoB44duqegNBLRV8Mmd6tWLu5QpWGwGH5Z00wJxej1gPFcnkl+Nux4JqzpUiw8OXZTGnB+1bYjFXU8mY/PbjBAM6H7nNVhVokCdeesIjPL/NoVkNeX2CJ0M5EuGvWkOQ7TW6X5YvcC4B6Q0NfeJJD6luV/2LAxdk/H5cC3KiUuP8EdDqQ58a0Etnj2861POa1wao5lNrZB5snK8YvHi1MjMAdv0MnSumcFNkrj2tvi+9HgZsjZLuPwOzcQbX/zFm3CNOCdr9eOz26803yaCfiHoQxtrhUfEPai6WzbEm52kYWuNm+Jg312ivodjDRhyJIPcUMSA6z++wkgNs0t79GIpcOVqsc2MY/4z9HNfZZnDC/95xigBQ73Fcr/5zGXw8pgdrjiwzZ54pN6Ab8ttdehAhQLYC3oB9iZUARkeODek3cCEVXgdBCbvXW8adK5o6RH9NnqMfWWsbbf0ysz0ePh5SzYPfT0dol+JEeqq6OuJcoxAThgod6UqvMU72WzER727K0dvkqdRBam4BudhoP8ng02wlGsnPs2C/zBm/9eAPOD339/I0AbiTq8Wq70ASuW3SeR2TE4MBMGCSqGSIb3DQEJFDEGHgQAdgBuMCEGCSqGSIb3DQEJFTEUBBJUaW1lIDE3OTQ4NjEzMTI0MDcwggPBBgkqhkiG9w0BBwagggOyMIIDrgIBADCCA6cGCSqGSIb3DQEHATBmBgkqhkiG9w0BBQ0wWTA4BgkqhkiG9w0BBQwwKwQUk7Z78vUf6pnxsLEJkzMqGnvCE74CAicQAgEgMAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUDBAEqBBAGlRJedHdQkhnqFKqh4uWQgIIDMGOOhb7aizGzwg2UdLTJF0WL+Z562DUntxEI5VpRXsOxU2t9OZxQ8njEAui6Oonyd6YYqKTvBUpDMeEt75RpQEV06EAIkkelAIB/x5TrII+7qtzh3D5sfSy7zeT49w3OPD20HHG7hwJdaB1tov5qphCZGHGV4hIByccyicYYvgg/8Z7rAWYaTWU9aLx0jKv/9HKjRw//RFIPJVMD6hxArLPGUS0AborpHBCoGLPHXIEGfjScRKytsAR0ceVv6RkDGhLVzHoOI7nTiTqvkAsMvPMYbDe8NpkpLKUXr986lObRwWsTG8yrqIUk+0ArJn/BqjNbOglr+mkcGQoHtgAkTYiQTmcP3mFhwHPWS/AYur2QDPEINKqIGmy9XCFqcDCQIPWvCvlBMjpYApwBkDXrFeX001OVIl3k17EzVXUWjqdTs0XBSx9ehlrOKVWPLEJsD0YCY4PfyoO9lhpFZ8pkdHDuAjQfKR1/y1RgjYalbL/mC8rhfLlogGQzfy0UwRtihTRaeqzqIaGjMi8+T0sz2GOGSuzmYyFViSaOgO7GDSBI3dQZfiyeiMPOdfsaR9Mk10OwyghDRynJWBwFT792yMPOLrYRqkporWkM6HXxqRWsBCqp9axX+SXo/mC6G9kpr3Uj31EiapzeXGEs3YwUBGc6r+Xek+T8KKY02XcNoqhsyJvVUOsKAxssld5Jxk7FsYYY1SRCdEq6sdfxQGlt+nbtMA4yE8dVA7nWPvdgsINj/quKrOXdVCLUBIpk3dp8nXcO68RHDQvQjRm5qAT1JNR4KRsEu5gT0ZsTwBMi+Ndwcs/xkRpJrSwR3UdQ0FS+qHDPCv8flc3/zvaSAWIQDg/NbjO9nCqFnk1LwLZcRZlCDCsbaGZ7gyiCfFHYAjOl/fexLJw6+l+nVITbnFc8YTqaFA/tQDzBK3bftVPCzsEboKqLiXGXzn8lA49TiGl2iYW2Q/BpERe6hQAZykSEp8gPWEb4AIefVXUKyGMtuHOrCwyh0EwGBEVhS660XND1FzYR1XNePD+m9jT6sOCb864mQrQb6sZA+OXGqBdZ98grvm2Bqwo4OhnXkgnLGIuHxjBNMDEwDQYJYIZIAWUDBAIBBQAEIOprnAk3xRShK4osFyPBGHxEWXC8nmcD2g0EW0Ji1VhfBBS+79apkx9TJAl3vs3Jh7ezP/OFqQICJxA=" | base64 -d > vn.keystore
+
+      - name: APK derle
+        run: |
+          cd "$RUNNER_TEMP/vnapp"
+          # Her derlemede surum numarasi otomatik artar (eski kurulu 3'ten buyuk olsun diye +100)
+          VC=$((GITHUB_RUN_NUMBER + 100))
+          echo "VC=$VC" >> "$GITHUB_ENV"
+          # Guncelleme kontrolu icin bu deponun adini koda yaz
+          sed -i "s#__REPO__#${{ github.repository }}#" app/src/main/java/com/vn/app/MainActivity.java
+          gradle assembleDebug --no-daemon -Pvc=$VC -Pvn=1.$VC
+
+      - name: APK yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: VN-apk
+          path: ${{ runner.temp }}/vnapp/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Guncelleme yayini olustur
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          cp "$RUNNER_TEMP/vnapp/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/VN.apk"
+          if [ -z "$NOTES" ]; then NOTES="Uygulamanin yeni surumu hazir."; fi
+          # Ayni numarali yayin zaten varsa (Re-run), once sil
+          gh release delete "v$VC" --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VC" "$RUNNER_TEMP/VN.apk" --repo "${{ github.repository }}" --title "Surum $VC" --notes "$NOTES" --latest
