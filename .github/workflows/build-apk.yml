@@ -365,7 +365,14 @@ jobs:
                   getWindow().setNavigationBarColor(themeBg);
                   root = new FrameLayout(this);
                   root.setBackgroundColor(themeBg);
-                  webView = new WebView(this);
+                  webView = new WebView(this) {
+                      @Override
+                      public void onWindowFocusChanged(boolean hasWindowFocus) {
+                          // Bildirim paneli acilirken yazi kutusu odagi kaybolmasin (klavye acikken)
+                          if (!hasWindowFocus && swallowWinFocus) return;
+                          super.onWindowFocusChanged(hasWindowFocus);
+                      }
+                  };
                   root.addView(webView, new FrameLayout.LayoutParams(MP, MP));
                   setContentView(root);
                   setupEdgeToEdge();
@@ -504,6 +511,10 @@ jobs:
                                     runOnUiThread(() -> recMusicHold(on));
                                 }
                                 // Sesli mesaj dinlenirken: baska uygulamada calan muzigi durdurur (sadece alcaltmaz), bitince devam ettirir
+                                @JavascriptInterface
+                                public void kbWas(final boolean on) { kbWasOpen = on; }
+                                @JavascriptInterface
+                                public void shadeDone() { shadeWatch = false; swallowWinFocus = false; }
                                 @JavascriptInterface
                                 public void audHold(final boolean on) {
                                     runOnUiThread(() -> recMusicHold(on, true));
@@ -1526,32 +1537,56 @@ jobs:
                   super.onWindowFocusChanged(hasFocus);
                   if (hasFocus) applyFullscreen(); // klavye / bildirim cekmecesi sonrasi barlar yeniden gizlensin
                   if (!hasFocus) { if (shadeState == 1) shadeState = 2; }
-                  else if (shadeState == 2) { shadeState = 0; shadeRefocus(); }
+                  else {
+                      swallowWinFocus = false;
+                      if (shadeState == 2) shadeState = 0;
+                  }
               }
 
               // ===== Bildirim paneli kapaninca yazi kutusu odagini (klavyeyi) geri ver =====
               // 0: yok, 1: panel acildi, 2: pencere odagi gitti (panel acik)
               private int shadeState = 0;
               private int shadeSeq = 0;
+              private volatile boolean kbWasOpen = false;
+              private volatile boolean swallowWinFocus = false;
 
               private void shadeOpened() {
                   shadeState = 1;
+                  swallowWinFocus = kbWasOpen;
+                  shadeWatch = kbWasOpen;
+                  if (shadeWatch) shadeRefocus();
                   final int sq = ++shadeSeq;
-                  // Panel acilmasina ragmen pencere odagi hic gitmezse bayragi birak
-                  fgH.postDelayed(() -> { if (shadeSeq == sq && shadeState == 1) shadeState = 0; }, 2500);
+                  // Panel acilmasina ragmen pencere odagi hic gitmezse bayraklari birak
+                  fgH.postDelayed(() -> { if (shadeSeq == sq && shadeState == 1) { shadeState = 0; swallowWinFocus = false; } }, 2500);
               }
 
-              // Panel kapaninca 3 sn boyunca her 150 ms'de odak gittiyse geri verir
+              // Nota tusuyla panel acildiysa: uygulamaya ilk dokunuslarina kadar (JS shadeDone() der)
+              // her 100 ms'de yazi kutusu odagi + klavye gittiyse geri verilir. Arka plana gidince / 10 dk sonra durur.
+              private volatile boolean shadeWatch = false;
+              private int shadeLoopSeq = 0;
               private void shadeRefocus() {
+                  final int sq = ++shadeLoopSeq;
                   final long t0 = android.os.SystemClock.uptimeMillis();
                   final Runnable r = new Runnable() {
                       @Override public void run() {
-                          evalJs("window.__vnRefocus&&window.__vnRefocus()");
-                          if (android.os.SystemClock.uptimeMillis() - t0 < 3000) fgH.postDelayed(this, 150);
-                          else evalJs("window.__vnShadeEnd&&window.__vnShadeEnd()");
+                          if (!shadeWatch || sq != shadeLoopSeq) return;
+                          if (android.os.SystemClock.uptimeMillis() - t0 > 600000) {
+                              shadeWatch = false;
+                              evalJs("window.__vnShadeEnd&&window.__vnShadeEnd()");
+                              return;
+                          }
+                          if (hasWindowFocus() && !stoppedNow) {
+                              evalJs("window.__vnRefocus&&window.__vnRefocus()");
+                              try {
+                                  webView.requestFocus();
+                                  android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                  if (im != null) im.showSoftInput(webView, 0);
+                              } catch (Throwable ignored) { }
+                          }
+                          fgH.postDelayed(this, 100);
                       }
                   };
-                  fgH.postDelayed(r, 50);
+                  fgH.postDelayed(r, 100);
               }
 
               // ===================== ARKA PLANA GIDINCE GIZLE (3828 PIN'i) =====================
@@ -1658,6 +1693,23 @@ jobs:
               };
 
               // on=true: ses kaydi basladi -> arkaplandaki muzigi durdur. on=false: kayit bitti -> muzigi geri ver
+              private boolean recFocusHas = false;
+              private void recFocusGrab(android.media.AudioManager am) {
+                  recFocusHas = true;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      recFocusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                              .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                      .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                      .build())
+                              .setOnAudioFocusChangeListener(recFocusCb)
+                              .build();
+                      am.requestAudioFocus(recFocusReq);
+                  } else {
+                      am.requestAudioFocus(recFocusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                  }
+              }
+
               private void recMusicHold(boolean on) { recMusicHold(on, false); }
 
               // own=true: sesli mesaj dinleniyor (kendi sesimiz caliyor, isMusicActive() bu yuzden guvenilmez)
@@ -1667,24 +1719,20 @@ jobs:
                       if (am == null) return;
                       final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
                       if (on) {
-                          if (recFocusOn) return;
+                          if (recFocusOn) {
+                              // Dinleme tutmasi sirasinda kayit basladiysa simdi odagi da al
+                              if (!own && !recFocusHas) recFocusGrab(am);
+                              return;
+                          }
                           recFocusOn = true;
                           recMusicWas = own ? false : am.isMusicActive();
                           // Once calan oturumlari tek tek durdur (odak istemeden once, yoksa kendiliginden durup listeden kacar)
                           recCtl.clear();
                           recPauseSessions();
-                          if (Build.VERSION.SDK_INT >= 26) {
-                              recFocusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-                                      .setAudioAttributes(new android.media.AudioAttributes.Builder()
-                                              .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                              .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                                              .build())
-                                      .setOnAudioFocusChangeListener(recFocusCb)
-                                      .build();
-                              am.requestAudioFocus(recFocusReq);
-                          } else {
-                              am.requestAudioFocus(recFocusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
-                          }
+                          // Sesli mesaj dinlenirken odak ISTEMEYIZ: WebView kendi odagini kullanir, biz de istersek
+                          // sesli mesaj susturulur, tekrar baslar, tekrar susar (sonsuz dongu). Dinlemede sadece
+                          // diger uygulamanin oturumlari durdurulur ve her 300 ms'de tekrar durdurulur.
+                          if (!own) recFocusGrab(am);
                           recGuardHd.removeCallbacks(recGuardRun);
                           recGuardHd.postDelayed(recGuardRun, 300);
                           if (recMusicWas) {
@@ -1702,11 +1750,14 @@ jobs:
                           if (!recFocusOn) return;
                           recFocusOn = false;
                           recGuardHd.removeCallbacks(recGuardRun);
-                          if (Build.VERSION.SDK_INT >= 26) {
-                              if (recFocusReq != null) am.abandonAudioFocusRequest(recFocusReq);
-                              recFocusReq = null;
-                          } else {
-                              am.abandonAudioFocus(recFocusCb);
+                          if (recFocusHas) {
+                              recFocusHas = false;
+                              if (Build.VERSION.SDK_INT >= 26) {
+                                  if (recFocusReq != null) am.abandonAudioFocusRequest(recFocusReq);
+                                  recFocusReq = null;
+                              } else {
+                                  am.abandonAudioFocus(recFocusCb);
+                              }
                           }
                           final boolean was = recMusicWas;
                           recMusicWas = false;
@@ -1810,6 +1861,8 @@ jobs:
                   super.onStop();
                   bg = true;
                   stoppedNow = true;
+                  swallowWinFocus = false;
+                  shadeWatch = false;
                   evalJs("window.__pbBg&&window.__pbBg(true)");
                   stopUpdateWatch();
                   stopVolWatch();
