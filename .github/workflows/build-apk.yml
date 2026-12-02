@@ -112,6 +112,7 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
               <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
               <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -497,6 +498,23 @@ jobs:
                                         } catch (Throwable ignored) { }
                                     });
                                 }
+                                // Sesli mesaj kaydi basladi/bitti: baska uygulamada calan sarkiyi durdurur, kayit bitince kaldigi yerden devam ettirir
+                                @JavascriptInterface
+                                public void recHold(final boolean on) {
+                                    runOnUiThread(() -> recMusicHold(on));
+                                }
+                                // Telefonun ust bildirim panelini acar
+                                @JavascriptInterface
+                                public void openShade() {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            Object sb = getSystemService("statusbar");
+                                            if (sb == null) return;
+                                            Class<?> k = Class.forName("android.app.StatusBarManager");
+                                            k.getMethod(Build.VERSION.SDK_INT <= 16 ? "expand" : "expandNotificationsPanel").invoke(sb);
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
                                 // Telefona gelen bildirimler (JSON dizisi, yeniden eskiye)
                                 @JavascriptInterface
                                 public String notifs() { return NotifService.list(getApplicationContext()); }
@@ -549,7 +567,7 @@ jobs:
                                                 net = "other";
                                             }
                                         }
-                                        return "{\"bat\":" + bat + ",\"chg\":" + chg + ",\"net\":\"" + net + "\",\"lvl\":" + lvl + ",\"bt\":" + btHeadset() + ",\"lc\":" + lastChg + "}";
+                                        return "{\"bat\":" + bat + ",\"chg\":" + chg + ",\"net\":\"" + net + "\",\"lvl\":" + lvl + ",\"bt\":" + btHeadset() + ",\"lc\":" + lastChg + ",\"mus\":" + musicOn() + "}";
                                     } catch (Throwable t) {
                                         return "{}";
                                     }
@@ -1525,6 +1543,83 @@ jobs:
                   return false;
               }
 
+              private android.media.AudioFocusRequest recFocusReq = null;
+              private boolean recFocusOn = false;
+              private boolean recMusicWas = false;
+              private final android.media.AudioManager.OnAudioFocusChangeListener recFocusCb = new android.media.AudioManager.OnAudioFocusChangeListener() {
+                  @Override public void onAudioFocusChange(int change) { }
+              };
+
+              private boolean musicOn() {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      return am != null && am.isMusicActive();
+                  } catch (Throwable t) { return false; }
+              }
+
+              private void sendMediaKey(int code) {
+                  try {
+                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return;
+                      long t = android.os.SystemClock.uptimeMillis();
+                      am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0));
+                      am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0));
+                  } catch (Throwable ignored) { }
+              }
+
+              // on=true: ses kaydi basladi -> arkaplandaki muzigi durdur. on=false: kayit bitti -> muzigi geri ver
+              private void recMusicHold(boolean on) {
+                  try {
+                      final android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                      if (am == null) return;
+                      final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
+                      if (on) {
+                          if (recFocusOn) return;
+                          recFocusOn = true;
+                          recMusicWas = am.isMusicActive();
+                          if (Build.VERSION.SDK_INT >= 26) {
+                              recFocusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                                      .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                              .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                              .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                              .build())
+                                      .setOnAudioFocusChangeListener(recFocusCb)
+                                      .build();
+                              am.requestAudioFocus(recFocusReq);
+                          } else {
+                              am.requestAudioFocus(recFocusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+                          }
+                          if (recMusicWas) {
+                              // Odagi birakmayan (sadece kisan) uygulamalar icin garanti: hala caliyorsa durdur tusu gonder
+                              hd.postDelayed(new Runnable() {
+                                  @Override public void run() {
+                                      if (recFocusOn && am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                                  }
+                              }, 300);
+                          }
+                      } else {
+                          if (!recFocusOn) return;
+                          recFocusOn = false;
+                          if (Build.VERSION.SDK_INT >= 26) {
+                              if (recFocusReq != null) am.abandonAudioFocusRequest(recFocusReq);
+                              recFocusReq = null;
+                          } else {
+                              am.abandonAudioFocus(recFocusCb);
+                          }
+                          final boolean was = recMusicWas;
+                          recMusicWas = false;
+                          if (was) {
+                              // Kendiliginden devam etmeyen uygulamalar icin: hala sessizse oynat tusu gonder
+                              hd.postDelayed(new Runnable() {
+                                  @Override public void run() {
+                                      if (!recFocusOn && !am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+                                  }
+                              }, 500);
+                          }
+                      }
+                  } catch (Throwable ignored) { }
+              }
+
               private void pushVol() {
                   try {
                       android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -1616,6 +1711,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  try { recMusicHold(false); } catch (Throwable ignored) { }
                   if (chgRx != null) { try { unregisterReceiver(chgRx); } catch (Throwable ignored) { } chgRx = null; }
                   if (netCb != null) {
                       try {
