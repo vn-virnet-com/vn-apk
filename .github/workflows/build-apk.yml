@@ -503,6 +503,17 @@ jobs:
                                 public void recHold(final boolean on) {
                                     runOnUiThread(() -> recMusicHold(on));
                                 }
+                                // Bildirim paneli kapaninca klavyeyi geri getirir
+                                @JavascriptInterface
+                                public void showIme() {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            webView.requestFocus();
+                                            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (im != null) im.showSoftInput(webView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
                                 // Telefonun ust bildirim panelini acar
                                 @JavascriptInterface
                                 public void openShade() {
@@ -1567,6 +1578,27 @@ jobs:
                   } catch (Throwable ignored) { }
               }
 
+              private final java.util.ArrayList<android.media.session.MediaController> recCtl = new java.util.ArrayList<android.media.session.MediaController>();
+
+              // Calan medya oturumlarini (Spotify, YouTube Music vb.) dogrudan durdurur; durdurdugumuz oturumlari kaydeder
+              private void recPauseSessions() {
+                  recCtl.clear();
+                  try {
+                      android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                      java.util.List<android.media.session.MediaController> ls = msm.getActiveSessions(new android.content.ComponentName(this, NotifService.class));
+                      for (android.media.session.MediaController mc : ls) {
+                          try {
+                              if (getPackageName().equals(mc.getPackageName())) continue;
+                              android.media.session.PlaybackState ps = mc.getPlaybackState();
+                              if (ps != null && ps.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
+                                  mc.getTransportControls().pause();
+                                  recCtl.add(mc);
+                              }
+                          } catch (Throwable ignored) { }
+                      }
+                  } catch (Throwable ignored) { }
+              }
+
               // on=true: ses kaydi basladi -> arkaplandaki muzigi durdur. on=false: kayit bitti -> muzigi geri ver
               private void recMusicHold(boolean on) {
                   try {
@@ -1577,6 +1609,8 @@ jobs:
                           if (recFocusOn) return;
                           recFocusOn = true;
                           recMusicWas = am.isMusicActive();
+                          // Once calan oturumlari tek tek durdur (odak istemeden once, yoksa kendiliginden durup listeden kacar)
+                          recPauseSessions();
                           if (Build.VERSION.SDK_INT >= 26) {
                               recFocusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                                       .setAudioAttributes(new android.media.AudioAttributes.Builder()
@@ -1590,12 +1624,15 @@ jobs:
                               am.requestAudioFocus(recFocusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
                           }
                           if (recMusicWas) {
-                              // Odagi birakmayan (sadece kisan) uygulamalar icin garanti: hala caliyorsa durdur tusu gonder
+                              // Hala caliyorsa (oturum listesinde yoksa) medya tusuyla durdur
                               hd.postDelayed(new Runnable() {
                                   @Override public void run() {
-                                      if (recFocusOn && am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                                      if (recFocusOn && am.isMusicActive()) {
+                                          recPauseSessions();
+                                          if (am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                                      }
                                   }
-                              }, 300);
+                              }, 250);
                           }
                       } else {
                           if (!recFocusOn) return;
@@ -1608,14 +1645,22 @@ jobs:
                           }
                           final boolean was = recMusicWas;
                           recMusicWas = false;
-                          if (was) {
-                              // Kendiliginden devam etmeyen uygulamalar icin: hala sessizse oynat tusu gonder
-                              hd.postDelayed(new Runnable() {
-                                  @Override public void run() {
-                                      if (!recFocusOn && !am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+                          final java.util.ArrayList<android.media.session.MediaController> mine = new java.util.ArrayList<android.media.session.MediaController>(recCtl);
+                          recCtl.clear();
+                          hd.postDelayed(new Runnable() {
+                              @Override public void run() {
+                                  if (recFocusOn) return;
+                                  boolean played = false;
+                                  for (android.media.session.MediaController mc : mine) {
+                                      try {
+                                          android.media.session.PlaybackState ps = mc.getPlaybackState();
+                                          if (ps == null || ps.getState() != android.media.session.PlaybackState.STATE_PLAYING) mc.getTransportControls().play();
+                                          played = true;
+                                      } catch (Throwable ignored) { }
                                   }
-                              }, 500);
-                          }
+                                  if (!played && was && !am.isMusicActive()) sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+                              }
+                          }, 300);
                       }
                   } catch (Throwable ignored) { }
               }
