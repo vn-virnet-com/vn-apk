@@ -112,7 +112,6 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
               <uses-permission android:name="android.permission.VIBRATE" />
-              <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
               <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -360,14 +359,7 @@ jobs:
                   getWindow().setNavigationBarColor(themeBg);
                   root = new FrameLayout(this);
                   root.setBackgroundColor(themeBg);
-                  webView = new WebView(this) {
-                      @Override
-                      public void onWindowFocusChanged(boolean hasWindowFocus) {
-                          // Bildirim paneli acilirken yazi kutusu odagi kaybolmasin (klavye acikken)
-                          if (!hasWindowFocus && swallowWinFocus) return;
-                          super.onWindowFocusChanged(hasWindowFocus);
-                      }
-                  };
+                  webView = new WebView(this);
                   root.addView(webView, new FrameLayout.LayoutParams(MP, MP));
                   setContentView(root);
                   setupEdgeToEdge();
@@ -507,36 +499,8 @@ jobs:
                                 }
                                 // Sesli mesaj dinlenirken: baska uygulamada calan muzigi durdurur (sadece alcaltmaz), bitince devam ettirir
                                 @JavascriptInterface
-                                public void kbWas(final boolean on) { kbWasOpen = on; }
-                                @JavascriptInterface
-                                public void shadeDone() { shadeWatch = false; swallowWinFocus = false; }
-                                @JavascriptInterface
                                 public void audHold(final boolean on) {
                                     runOnUiThread(() -> recMusicHold(on, true));
-                                }
-                                // Bildirim paneli kapaninca klavyeyi geri getirir
-                                @JavascriptInterface
-                                public void showIme() {
-                                    runOnUiThread(() -> {
-                                        try {
-                                            webView.requestFocus();
-                                            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                                            if (im != null) im.showSoftInput(webView, 0);
-                                        } catch (Throwable ignored) { }
-                                    });
-                                }
-                                // Telefonun ust bildirim panelini acar
-                                @JavascriptInterface
-                                public void openShade() {
-                                    runOnUiThread(() -> {
-                                        shadeOpened();
-                                        try {
-                                            Object sb = getSystemService("statusbar");
-                                            if (sb == null) return;
-                                            Class<?> k = Class.forName("android.app.StatusBarManager");
-                                            k.getMethod(Build.VERSION.SDK_INT <= 16 ? "expand" : "expandNotificationsPanel").invoke(sb);
-                                        } catch (Throwable ignored) { }
-                                    });
                                 }
                                 // Sitenin kendi ust bar yuksekligi (dp)
                                 @JavascriptInterface
@@ -585,7 +549,7 @@ jobs:
                                                 net = "other";
                                             }
                                         }
-                                        return "{\"bat\":" + bat + ",\"chg\":" + chg + ",\"net\":\"" + net + "\",\"lvl\":" + lvl + ",\"bt\":" + btHeadset() + ",\"lc\":" + lastChg + ",\"mus\":" + musicOn() + "}";
+                                        return "{\"bat\":" + bat + ",\"chg\":" + chg + ",\"net\":\"" + net + "\",\"lvl\":" + lvl + ",\"bt\":" + btHeadset() + ",\"lc\":" + lastChg + "}";
                                     } catch (Throwable t) {
                                         return "{}";
                                     }
@@ -1525,58 +1489,7 @@ jobs:
               @Override
               public void onWindowFocusChanged(boolean hasFocus) {
                   super.onWindowFocusChanged(hasFocus);
-                  if (hasFocus) applyFullscreen(); // klavye / bildirim cekmecesi sonrasi barlar yeniden gizlensin
-                  if (!hasFocus) { if (shadeState == 1) shadeState = 2; }
-                  else {
-                      swallowWinFocus = false;
-                      if (shadeState == 2) shadeState = 0;
-                  }
-              }
-
-              // ===== Bildirim paneli kapaninca yazi kutusu odagini (klavyeyi) geri ver =====
-              // 0: yok, 1: panel acildi, 2: pencere odagi gitti (panel acik)
-              private int shadeState = 0;
-              private int shadeSeq = 0;
-              private volatile boolean kbWasOpen = false;
-              private volatile boolean swallowWinFocus = false;
-
-              private void shadeOpened() {
-                  shadeState = 1;
-                  swallowWinFocus = kbWasOpen;
-                  shadeWatch = kbWasOpen;
-                  if (shadeWatch) shadeRefocus();
-                  final int sq = ++shadeSeq;
-                  // Panel acilmasina ragmen pencere odagi hic gitmezse bayraklari birak
-                  fgH.postDelayed(() -> { if (shadeSeq == sq && shadeState == 1) { shadeState = 0; swallowWinFocus = false; } }, 2500);
-              }
-
-              // Nota tusuyla panel acildiysa: uygulamaya ilk dokunuslarina kadar (JS shadeDone() der)
-              // her 100 ms'de yazi kutusu odagi + klavye gittiyse geri verilir. Arka plana gidince / 10 dk sonra durur.
-              private volatile boolean shadeWatch = false;
-              private int shadeLoopSeq = 0;
-              private void shadeRefocus() {
-                  final int sq = ++shadeLoopSeq;
-                  final long t0 = android.os.SystemClock.uptimeMillis();
-                  final Runnable r = new Runnable() {
-                      @Override public void run() {
-                          if (!shadeWatch || sq != shadeLoopSeq) return;
-                          if (android.os.SystemClock.uptimeMillis() - t0 > 600000) {
-                              shadeWatch = false;
-                              evalJs("window.__vnShadeEnd&&window.__vnShadeEnd()");
-                              return;
-                          }
-                          if (hasWindowFocus() && !stoppedNow) {
-                              evalJs("window.__vnRefocus&&window.__vnRefocus()");
-                              try {
-                                  webView.requestFocus();
-                                  android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                                  if (im != null) im.showSoftInput(webView, 0);
-                              } catch (Throwable ignored) { }
-                          }
-                          fgH.postDelayed(this, 100);
-                      }
-                  };
-                  fgH.postDelayed(r, 100);
+                  if (hasFocus) applyFullscreen(); // klavye sonrasi barlar yeniden gizlensin
               }
 
               // ===================== ARKA PLANA GIDINCE GIZLE (3828 PIN'i) =====================
@@ -1623,13 +1536,6 @@ jobs:
                       }
                   }
               };
-
-              private boolean musicOn() {
-                  try {
-                      android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                      return am != null && am.isMusicActive();
-                  } catch (Throwable t) { return false; }
-              }
 
               private void sendMediaKey(int code) {
                   try {
@@ -1867,8 +1773,6 @@ jobs:
                   super.onStop();
                   bg = true;
                   stoppedNow = true;
-                  swallowWinFocus = false;
-                  shadeWatch = false;
                   evalJs("window.__pbBg&&window.__pbBg(true)");
                   stopUpdateWatch();
                   stopVolWatch();
