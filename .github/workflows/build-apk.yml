@@ -324,11 +324,6 @@ jobs:
               static volatile long lastChg = 0;
               private android.content.BroadcastReceiver chgRx;
 
-              static void ping() {
-                  final MainActivity m = inst == null ? null : inst.get();
-                  if (m == null || m.webView == null) return;
-                  m.runOnUiThread(() -> m.webView.evaluateJavascript("window.vnNotifPing&&window.vnNotifPing()", null));
-              }
               private SharedPreferences prefs;
               private FrameLayout root;
               // ===== ACILIS EKRANI (splash) =====
@@ -543,11 +538,6 @@ jobs:
                                         } catch (Throwable ignored) { }
                                     });
                                 }
-                                // Telefona gelen bildirimler (JSON dizisi, yeniden eskiye)
-                                @JavascriptInterface
-                                public String notifs() { return NotifService.list(getApplicationContext()); }
-                                @JavascriptInterface
-                                public void clearNotifs() { NotifService.clear(getApplicationContext()); }
                                 // Sitenin kendi ust bar yuksekligi (dp)
                                 @JavascriptInterface
                                 public int barDp() { return fsBarDp; }
@@ -1919,93 +1909,10 @@ jobs:
           cat > app/src/main/java/com/vn/app/NotifService.java <<'EOF_22'
           package com.vn.app;
           
-          import android.app.Notification;
-          import android.content.Context;
-          import android.content.SharedPreferences;
-          import android.content.pm.PackageManager;
-          import android.os.Bundle;
           import android.service.notification.NotificationListenerService;
-          import android.service.notification.StatusBarNotification;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
           
-          // Telefona gelen bildirimleri toplar; site (durum cubugundaki kirmizi nokta) bunlari VNApp.notifs() ile okur
+          // Bildirim toplamaz; yalnizca bildirim erisimi izni (muzik oturumu algilama) icin bos dinleyici
           public class NotifService extends NotificationListenerService {
-          
-              private static final String PREF = "vn_notifs";
-              private static final String KEY = "list";
-              private static final int MAX = 50;
-              private static final Object LOCK = new Object();
-          
-              static String list(Context c) {
-                  synchronized (LOCK) {
-                      return c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, "[]");
-                  }
-              }
-          
-              static void clear(Context c) {
-                  synchronized (LOCK) {
-                      c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY, "[]").apply();
-                  }
-              }
-          
-              private static String s(CharSequence cs, int max) {
-                  if (cs == null) return "";
-                  String t = cs.toString().trim();
-                  return t.length() > max ? t.substring(0, max) : t;
-              }
-          
-              @Override
-              public void onNotificationPosted(StatusBarNotification sbn) {
-                  try {
-                      if (sbn == null) return;
-                      Notification n = sbn.getNotification();
-                      if (n == null) return;
-                      String pkg = sbn.getPackageName();
-                      if (pkg == null || getPackageName().equals(pkg)) return;
-                      if ((n.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
-                      String cat = n.category;
-                      if (Notification.CATEGORY_TRANSPORT.equals(cat) || Notification.CATEGORY_PROGRESS.equals(cat)
-                              || Notification.CATEGORY_SERVICE.equals(cat)) return;
-                      Bundle ex = n.extras;
-                      if (ex == null) return;
-                      String title = s(ex.getCharSequence(Notification.EXTRA_TITLE), 120);
-                      CharSequence big = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
-                      String text = s(big != null ? big : ex.getCharSequence(Notification.EXTRA_TEXT), 400);
-                      if (title.isEmpty() && text.isEmpty()) return;
-                      String app = pkg;
-                      try {
-                          PackageManager pm = getPackageManager();
-                          app = s(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)), 60);
-                      } catch (Exception ignored) { }
-                      String key = sbn.getKey();
-                      if (key == null) key = pkg + "|" + sbn.getId();
-          
-                      synchronized (LOCK) {
-                          SharedPreferences sp = getSharedPreferences(PREF, Context.MODE_PRIVATE);
-                          JSONArray old = new JSONArray(sp.getString(KEY, "[]"));
-                          JSONArray out = new JSONArray();
-                          JSONObject o = new JSONObject();
-                          o.put("k", key);
-                          o.put("a", app);
-                          o.put("t", title);
-                          o.put("x", text);
-                          o.put("ts", System.currentTimeMillis());
-                          out.put(o);
-                          for (int i = 0; i < old.length() && out.length() < MAX; i++) {
-                              JSONObject p = old.getJSONObject(i);
-                              if (key.equals(p.optString("k"))) {
-                                  // ayni bildirim aynen yeniden gonderildiyse yeni sayma
-                                  if (title.equals(p.optString("t")) && text.equals(p.optString("x"))) return;
-                                  continue;
-                              }
-                              out.put(p);
-                          }
-                          sp.edit().putString(KEY, out.toString()).apply();
-                      }
-                      MainActivity.ping();
-                  } catch (Throwable ignored) { }
-              }
           }
           EOF_22
           mkdir -p app/src/main/res/mipmap-xxxhdpi
