@@ -306,6 +306,7 @@ jobs:
               private static final String SITE_HOST = "vn-virnet-com.github.io";
 
               private WebView webView;
+              private volatile boolean blockIme = false;
               private ValueCallback<Uri[]> fileCallback;
               private Uri cameraUri;
               private PermissionRequest pendingPerm;
@@ -358,7 +359,14 @@ jobs:
                   getWindow().setNavigationBarColor(themeBg);
                   root = new FrameLayout(this);
                   root.setBackgroundColor(themeBg);
-                  webView = new WebView(this);
+                  webView = new WebView(this) {
+                      @Override
+                      public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo outAttrs) {
+                          // Fiziksel klavye takiliyken ekran klavyesi engellenir (tuslar yine yazar)
+                          if (blockIme) return null;
+                          return super.onCreateInputConnection(outAttrs);
+                      }
+                  };
                   root.addView(webView, new FrameLayout.LayoutParams(MP, MP));
                   setContentView(root);
                   setupEdgeToEdge();
@@ -581,6 +589,20 @@ jobs:
                                 @JavascriptInterface
                                 public boolean hasHardKeyboard() {
                                     return detectHardKeyboard();
+                                }
+
+                                // true: ekran klavyesi hic acilmaz (fiziksel klavye yazmaya devam eder); false: normal
+                                @JavascriptInterface
+                                public void setKeyboardBlocked(final boolean b) {
+                                    blockIme = b;
+                                    runOnUiThread(() -> {
+                                        try {
+                                            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (imm == null) return;
+                                            imm.restartInput(webView);
+                                            if (b) imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+                                        } catch (Throwable ignored) { }
+                                    });
                                 }
 
                                 // Ekran klavyesini zorla ac (fiziksel klavye takiliyken bile)
