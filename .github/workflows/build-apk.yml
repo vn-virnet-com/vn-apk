@@ -114,6 +114,7 @@ jobs:
               <uses-permission android:name="android.permission.VIBRATE" />
               <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
               <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
@@ -374,6 +375,7 @@ jobs:
                   buildOffline();
                   if (savedInstanceState == null) buildSplash();
                   buildGate();
+                  buildLimitCover();
                   webView.setVisibility(View.INVISIBLE); // guncelleme kontrolu bitene kadar site gizli
 
                   WebSettings s = webView.getSettings();
@@ -477,6 +479,7 @@ jobs:
                                   offline.setBackgroundColor(themeBg);
                                   if (splash != null) splash.setBackgroundColor(themeBg);
                                   if (gate != null) gate.setBackgroundColor(themeBg);
+                                  if (limitCover != null) limitCover.setBackgroundColor(themeBg);
                                   getWindow().setStatusBarColor(c);
                                   barIcons(themeBg);
                                   getWindow().setNavigationBarColor(c);
@@ -484,6 +487,9 @@ jobs:
                           });
                       }
 
+                                // 3828 ile girildiyse true: bolunmus ekran / acilir pencere engellenir (6687'de false)
+                                @JavascriptInterface
+                                public void setLimited(final boolean on) { runOnUiThread(() -> applyLimited(on)); }
                                 // Site, uygulamadan acildigini bu bilgiyle dogrular
                                 @JavascriptInterface
                                 public boolean isApp() { return true; }
@@ -689,6 +695,77 @@ jobs:
                   checkForUpdate();
                   checkGate();
               }
+
+              // ===================== BOLUNMUS EKRAN / ACILIR PENCERE ENGELI (3828 PIN'i) =====================
+              // Site 3828 ile girilince setLimited(true) der; 6687'de false kalir ve hicbir kisit yoktur.
+              private volatile boolean limited = false;
+              private boolean topResumed = true;
+              private boolean winFocus = true;
+              private LinearLayout limitCover;
+              // Bolunmus ekran / kendi acilir penceremiz: kapak + uygulamayi arka plana at (sadece 3828)
+              private final Runnable kickRun = () -> {
+                  try { if (limited && Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode()) moveTaskToBack(true); } catch (Throwable ignored) { }
+              };
+
+              private void buildLimitCover() {
+                  limitCover = new LinearLayout(this);
+                  limitCover.setOrientation(LinearLayout.VERTICAL);
+                  limitCover.setGravity(Gravity.CENTER);
+                  limitCover.setPadding(dp(32), dp(32), dp(32), dp(32));
+                  limitCover.setBackgroundColor(themeBg);
+                  limitCover.setClickable(true);
+                  limitCover.setFocusable(true);
+                  limitCover.setVisibility(View.GONE);
+                  limitCover.addView(label("Tam ekran gerekli", 22, 0xFFFFFFFF, true), lp(MP, WC, 0));
+                  limitCover.addView(label("Bu hesapta uygulama bölünmüş ekranda ya da başka bir uygulamanın açılır penceresiyle birlikte kullanılamaz. Tam ekrana dön.", 14, 0xFF9B9B9B, false), lp(MP, WC, 12));
+                  root.addView(limitCover, new FrameLayout.LayoutParams(MP, MP));
+              }
+
+              private void applyLimited(boolean on) {
+                  limited = on;
+                  try { root.setFilterTouchesWhenObscured(on); webView.setFilterTouchesWhenObscured(on); } catch (Throwable ignored) { }
+                  // Android 12+: baska uygulamalarin ustte cizdigi (overlay) pencereleri gizler
+                  try { if (Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(on); } catch (Throwable ignored) { }
+                  limitCheck();
+              }
+
+              private void limitCheck() {
+                  if (limitCover == null) return;
+                  boolean block = false;
+                  if (limited) {
+                      boolean multi = false;
+                      try { multi = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode(); } catch (Throwable ignored) { }
+                      boolean ownDlg = (updDialog != null && updDialog.isShowing()) || (nearbyDlg != null && nearbyDlg.isShowing());
+                      // Bolunmus ekran = hemen engelle. Baska uygulama pencere odagini / ust etkinligi aldiysa da engelle.
+                      block = multi || (!ownDlg && (!topResumed || !winFocus));
+                  }
+                  limitCover.setVisibility(block ? View.VISIBLE : View.GONE);
+                  try {
+                      fgH.removeCallbacks(kickRun);
+                      if (limited && Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode()) fgH.postDelayed(kickRun, 700);
+                  } catch (Throwable ignored) { }
+                  if (block) limitCover.bringToFront();
+              }
+
+              @Override
+              public void onTopResumedActivityChanged(boolean isTop) {
+                  super.onTopResumedActivityChanged(isTop);
+                  topResumed = isTop;
+                  limitCheck();
+              }
+
+              @Override
+              public void onMultiWindowModeChanged(boolean in, android.content.res.Configuration c) {
+                  super.onMultiWindowModeChanged(in, c);
+                  limitCheck();
+              }
+
+              @Override
+              public void onConfigurationChanged(android.content.res.Configuration c) {
+                  super.onConfigurationChanged(c);
+                  limitCheck();
+              }
+              // =================== BOLUNMUS EKRAN ENGELI SONU ===================
 
               // ===================== BILDIRIM ERISIMI ZORUNLU =====================
               // Bildirim erisimi (NotificationListener) izni verilmeden uygulama acilmaz
@@ -1517,6 +1594,7 @@ jobs:
                   applyFullscreen();
                   checkGate();
                   if (!permsAsked) { permsAsked = true; askAllPerms(); }
+                  limitCheck();
                   enforceNearby();
                   if (pendingApk != null && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
                       File f = pendingApk;
@@ -1590,7 +1668,9 @@ jobs:
               @Override
               public void onWindowFocusChanged(boolean hasFocus) {
                   super.onWindowFocusChanged(hasFocus);
+                  winFocus = hasFocus;
                   if (hasFocus) applyFullscreen(); // klavye sonrasi barlar yeniden gizlensin
+                  limitCheck();
               }
 
               // ===================== ARKA PLANA GIDINCE GIZLE (3828 PIN'i) =====================
