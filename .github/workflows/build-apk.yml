@@ -701,6 +701,7 @@ jobs:
               private volatile boolean limited = false;
               private boolean topResumed = true;
               private boolean winFocus = true;
+              private boolean actPaused = false;
               private LinearLayout limitCover;
               // Bolunmus ekran / kendi acilir penceremiz: kapak + uygulamayi arka plana at (sadece 3828)
               private final Runnable kickRun = () -> {
@@ -721,8 +722,43 @@ jobs:
                   root.addView(limitCover, new FrameLayout.LayoutParams(MP, MP));
               }
 
+              private boolean obscuredNow = false;
+              private final Runnable obscuredClear = () -> { obscuredNow = false; limitCheck(); };
+              // Limited iken her 350 ms: odak / ust etkinlik / overlay gizleme durumunu yeniden dener (bazi ROM'larda geri bildirim gelmez)
+              private final Runnable limitPoll = new Runnable() {
+                  @Override public void run() {
+                      if (!limited) return;
+                      try { if (Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true); } catch (Throwable ignored) { }
+                      limitCheck();
+                      fgH.postDelayed(this, 350);
+                  }
+              };
+
+              // Baska uygulamanin penceresi bu pencerenin ustunde ise dokunma olaylari OBSCURED bayragiyla gelir -> kapagi ac
+              @Override
+              public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+                  try {
+                      if (limited) {
+                          int fl = ev.getFlags();
+                          if ((fl & (android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED | android.view.MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0) {
+                              obscuredNow = true;
+                              fgH.removeCallbacks(obscuredClear);
+                              fgH.postDelayed(obscuredClear, 1500);
+                              limitCheck();
+                              return true;
+                          }
+                      }
+                  } catch (Throwable ignored) { }
+                  return super.dispatchTouchEvent(ev);
+              }
+
               private void applyLimited(boolean on) {
                   limited = on;
+                  boolean was = limited;
+                  limited = on;
+                  fgH.removeCallbacks(limitPoll);
+                  if (on) fgH.postDelayed(limitPoll, 350);
+                  else { obscuredNow = false; }
                   try { root.setFilterTouchesWhenObscured(on); webView.setFilterTouchesWhenObscured(on); } catch (Throwable ignored) { }
                   // Android 12+: baska uygulamalarin ustte cizdigi (overlay) pencereleri gizler
                   try { if (Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(on); } catch (Throwable ignored) { }
@@ -737,7 +773,8 @@ jobs:
                       try { multi = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode(); } catch (Throwable ignored) { }
                       boolean ownDlg = (updDialog != null && updDialog.isShowing()) || (nearbyDlg != null && nearbyDlg.isShowing());
                       // Bolunmus ekran = hemen engelle. Baska uygulama pencere odagini / ust etkinligi aldiysa da engelle.
-                      block = multi || (!ownDlg && (!topResumed || !winFocus));
+                      boolean focusNow = winFocus && hasWindowFocus();
+                                    block = multi || (!ownDlg && (obscuredNow || !topResumed || !focusNow || (actPaused && !suppressHide)));
                   }
                   limitCover.setVisibility(block ? View.VISIBLE : View.GONE);
                   try {
@@ -1589,6 +1626,7 @@ jobs:
               @Override
               protected void onResume() {
                   super.onResume();
+                  actPaused = false;
                   startHwKbWatch();
                   hwKbChanged();
                   applyFullscreen();
@@ -1955,6 +1993,8 @@ jobs:
               @Override
               protected void onPause() {
                   super.onPause();
+                  actPaused = true;
+                  limitCheck();
                   stopHwKbWatch();
                   CookieManager.getInstance().flush();
               }
