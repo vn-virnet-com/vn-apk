@@ -589,11 +589,56 @@ jobs:
                                     runOnUiThread(() -> {
                                         try {
                                             webView.requestFocus();
-                                            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                                            if (imm != null) imm.showSoftInput(webView, android.view.inputmethod.InputMethodManager.SHOW_FORCED);
+                                            final android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (imm == null) return;
+                                            try { imm.restartInput(webView); } catch (Throwable ignored) { }
+                                            try { imm.showSoftInput(webView, 0); } catch (Throwable ignored) { }
+                                            try {
+                                                if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().show(android.view.WindowInsets.Type.ime());
+                                            } catch (Throwable ignored) { }
+                                            // 350 ms sonra hala gorunmuyorsa (fiziksel klavye engeli) zorla
+                                            webView.postDelayed(() -> {
+                                                try {
+                                                    boolean vis = false;
+                                                    if (Build.VERSION.SDK_INT >= 30) {
+                                                        android.view.WindowInsets wi = webView.getRootWindowInsets();
+                                                        vis = wi != null && wi.isVisible(android.view.WindowInsets.Type.ime());
+                                                    }
+                                                    if (!vis) {
+                                                        imm.showSoftInput(webView, android.view.inputmethod.InputMethodManager.SHOW_FORCED);
+                                                        if (Build.VERSION.SDK_INT >= 30) {
+                                                            android.view.WindowInsets w2 = webView.getRootWindowInsets();
+                                                            boolean v2 = w2 != null && w2.isVisible(android.view.WindowInsets.Type.ime());
+                                                            if (!v2) imm.toggleSoftInput(android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0);
+                                                        } else {
+                                                            imm.toggleSoftInput(android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0);
+                                                        }
+                                                    }
+                                                } catch (Throwable ignored) { }
+                                            }, 350);
                                         } catch (Throwable ignored) { }
+                                    });
+                                }
+
+                                // Webview'a gercek parmak dokunusu gonderir (x, y: webview piksel koordinati)
+                                @JavascriptInterface
+                                public void tap(final float x, final float y) {
+                                    runOnUiThread(() -> {
                                         try {
-                                            if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().show(android.view.WindowInsets.Type.ime());
+                                            final long t0 = android.os.SystemClock.uptimeMillis();
+                                            android.view.MotionEvent down = android.view.MotionEvent.obtain(t0, t0, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+                                            down.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                                            webView.dispatchTouchEvent(down);
+                                            down.recycle();
+                                            webView.postDelayed(() -> {
+                                                try {
+                                                    long t1 = android.os.SystemClock.uptimeMillis();
+                                                    android.view.MotionEvent up = android.view.MotionEvent.obtain(t0, t1, android.view.MotionEvent.ACTION_UP, x, y, 0);
+                                                    up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                                                    webView.dispatchTouchEvent(up);
+                                                    up.recycle();
+                                                } catch (Throwable ignored) { }
+                                            }, 45);
                                         } catch (Throwable ignored) { }
                                     });
                                 }
