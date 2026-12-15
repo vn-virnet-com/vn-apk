@@ -577,6 +577,11 @@ jobs:
                                         return false;
                                     }
                                 }
+                                // Bluetooth/USB fiziksel klavye takili mi?
+                                @JavascriptInterface
+                                public boolean hasHardKeyboard() {
+                                    return detectHardKeyboard();
+                                }
                             }, "VNApp");
 
                   if (savedInstanceState != null) {
@@ -1411,6 +1416,8 @@ jobs:
               @Override
               protected void onResume() {
                   super.onResume();
+                  startHwKbWatch();
+                  hwKbChanged();
                   applyFullscreen();
                   checkGate();
                   if (!permsAsked) { permsAsked = true; askAllPerms(); }
@@ -1673,6 +1680,50 @@ jobs:
                   } catch (Throwable ignored) { }
               }
 
+              private boolean detectHardKeyboard() {
+                  try {
+                      int[] ids = android.view.InputDevice.getDeviceIds();
+                      for (int id : ids) {
+                          android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+                          if (d == null || d.isVirtual()) continue;
+                          if ((d.getSources() & android.view.InputDevice.SOURCE_KEYBOARD) == android.view.InputDevice.SOURCE_KEYBOARD
+                                  && d.getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+                              return true;
+                          }
+                      }
+                  } catch (Throwable ignored) { }
+                  return false;
+              }
+
+              private android.hardware.input.InputManager.InputDeviceListener hwKbListener;
+
+              private void hwKbChanged() {
+                  evalJs("try{window.__hwKbSync&&window.__hwKbSync();}catch(e){}");
+              }
+
+              private void startHwKbWatch() {
+                  try {
+                      if (hwKbListener != null) return;
+                      final android.hardware.input.InputManager im = (android.hardware.input.InputManager) getSystemService(Context.INPUT_SERVICE);
+                      if (im == null) return;
+                      hwKbListener = new android.hardware.input.InputManager.InputDeviceListener() {
+                          @Override public void onInputDeviceAdded(int deviceId) { hwKbChanged(); }
+                          @Override public void onInputDeviceRemoved(int deviceId) { hwKbChanged(); }
+                          @Override public void onInputDeviceChanged(int deviceId) { hwKbChanged(); }
+                      };
+                      im.registerInputDeviceListener(hwKbListener, new Handler(Looper.getMainLooper()));
+                  } catch (Throwable ignored) { }
+              }
+
+              private void stopHwKbWatch() {
+                  try {
+                      if (hwKbListener == null) return;
+                      android.hardware.input.InputManager im = (android.hardware.input.InputManager) getSystemService(Context.INPUT_SERVICE);
+                      if (im != null) im.unregisterInputDeviceListener(hwKbListener);
+                  } catch (Throwable ignored) { }
+                  hwKbListener = null;
+              }
+
               private void evalJs(String js) {
                   try { if (webView != null) webView.evaluateJavascript(js, null); } catch (Throwable ignored) { }
               }
@@ -1728,6 +1779,7 @@ jobs:
               @Override
               protected void onPause() {
                   super.onPause();
+                  stopHwKbWatch();
                   CookieManager.getInstance().flush();
               }
           }
