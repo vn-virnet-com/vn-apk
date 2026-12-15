@@ -582,6 +582,35 @@ jobs:
                                 public boolean hasHardKeyboard() {
                                     return detectHardKeyboard();
                                 }
+
+                                // Ekran klavyesini zorla ac (fiziksel klavye takiliyken bile)
+                                @JavascriptInterface
+                                public void showKeyboard() {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            webView.requestFocus();
+                                            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (imm != null) imm.showSoftInput(webView, android.view.inputmethod.InputMethodManager.SHOW_FORCED);
+                                        } catch (Throwable ignored) { }
+                                        try {
+                                            if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().show(android.view.WindowInsets.Type.ime());
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
+
+                                // Ekran klavyesini kapat
+                                @JavascriptInterface
+                                public void hideKeyboard() {
+                                    runOnUiThread(() -> {
+                                        try {
+                                            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                            if (imm != null) imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+                                        } catch (Throwable ignored) { }
+                                        try {
+                                            if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().hide(android.view.WindowInsets.Type.ime());
+                                        } catch (Throwable ignored) { }
+                                    });
+                                }
                             }, "VNApp");
 
                   if (savedInstanceState != null) {
