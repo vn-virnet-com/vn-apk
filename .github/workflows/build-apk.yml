@@ -345,6 +345,10 @@ jobs:
                           WindowManager.LayoutParams.FLAG_SECURE);
 
                   inst = new WeakReference<>(this);
+                  // Onceki oturumlardan kalan gecici kamera fotograflarini temizle (arka planda)
+                  if (savedInstanceState == null) {
+                      new Thread(() -> cleanPhotoCache(0)).start();
+                  }
                   try {
                       chgRx = new android.content.BroadcastReceiver() {
                           @Override public void onReceive(Context c, Intent i) { lastChg = System.currentTimeMillis(); }
@@ -1085,10 +1089,26 @@ jobs:
                   return false;
               }
 
+              // Kameradan cekilen gecici fotograflari (cache/photos) siler. minAgeMs: sadece bu kadar eski olanlar (0 = hepsi).
+              private void cleanPhotoCache(long minAgeMs) {
+                  try {
+                      File[] fs = new File(getCacheDir(), "photos").listFiles();
+                      if (fs == null) return;
+                      long now = System.currentTimeMillis();
+                      for (File x : fs) {
+                          try {
+                              if (x.isFile() && (minAgeMs <= 0 || now - x.lastModified() > minAgeMs)) x.delete();
+                          } catch (Throwable ignored) { }
+                      }
+                  } catch (Throwable ignored) { }
+              }
+
               private boolean launchCamera() {
                   try {
                       File dir = new File(getCacheDir(), "photos");
                       if (!dir.exists()) dir.mkdirs();
+                      // Uygulama uzun sure acik kalsa da birikmesin: 24 saatten eski gecici fotograflari sil
+                      cleanPhotoCache(24L * 60 * 60 * 1000);
                       File f = File.createTempFile("vn_", ".jpg", dir);
                       cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
 
@@ -1981,6 +2001,7 @@ jobs:
                   }
                   if (isFinishing()) {
                       if (inst != null && inst.get() == this) inst = null;
+                      cleanPhotoCache(0);
                       try {
                           try { webView.clearCache(true); webView.clearHistory(); webView.clearFormData(); } catch (Throwable ignored) { }
                           root.removeView(webView);
