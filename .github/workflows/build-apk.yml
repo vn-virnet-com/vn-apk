@@ -307,6 +307,7 @@ jobs:
               private static final String SITE_HOST = "vn-virnet-com.github.io";
 
               private WebView webView;
+              private android.animation.ValueAnimator topAnim;
               private volatile boolean blockIme = false;
               private ValueCallback<Uri[]> fileCallback;
               private Uri cameraUri;
@@ -472,11 +473,28 @@ jobs:
                           });
                       }
 
+                      // Yalnizca ustteki durum cubugunun rengi (motor gradyani icin), yumusak gecisle
+                      @JavascriptInterface
+                      public void setTopColor(final String hex, final int ms) {
+                          runOnUiThread(() -> {
+                              try {
+                                  int to = Color.parseColor(hex) | 0xFF000000;
+                                  if (topAnim != null) topAnim.cancel();
+                                  topAnim = android.animation.ValueAnimator.ofObject(
+                                          new android.animation.ArgbEvaluator(), getWindow().getStatusBarColor(), to);
+                                  topAnim.setDuration(Math.max(0, Math.min(ms, 3000)));
+                                  topAnim.addUpdateListener(a -> getWindow().setStatusBarColor((Integer) a.getAnimatedValue()));
+                                  topAnim.start();
+                              } catch (Exception ignored) { }
+                          });
+                      }
+
                       @JavascriptInterface
                       public void setBarColor(final String hex) {
                           runOnUiThread(() -> {
                               try {
                                   int c = Color.parseColor(hex);
+                                  if (topAnim != null) topAnim.cancel();
                                   themeBg = c | 0xFF000000;
                                   prefs.edit().putInt("themeBg", themeBg).apply();
                                   root.setBackgroundColor(themeBg);
