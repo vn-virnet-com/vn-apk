@@ -372,6 +372,39 @@ jobs:
                           if (blockIme) return null;
                           return super.onCreateInputConnection(outAttrs);
                       }
+
+                      // Ekran klavyesi engelliyken olu tuslari (^ sonra a = â) kendimiz birlestiririz
+                      private int deadAccent = 0;
+                      private final java.util.HashSet<Integer> eatenKeys = new java.util.HashSet<Integer>();
+
+                      @Override
+                      public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+                          int code = e.getKeyCode();
+                          if (e.getAction() == android.view.KeyEvent.ACTION_UP && eatenKeys.remove(code)) return true;
+                          if (!blockIme || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+                          int u = e.getUnicodeChar();
+                          if ((u & android.view.KeyCharacterMap.COMBINING_ACCENT) != 0) {
+                              int acc = u & android.view.KeyCharacterMap.COMBINING_ACCENT_MASK;
+                              if (deadAccent != 0) typeText(new String(Character.toChars(deadAccent)));
+                              deadAccent = acc;
+                              eatenKeys.add(code);
+                              return true;
+                          }
+                          if (deadAccent == 0 || android.view.KeyEvent.isModifierKey(code)) return super.dispatchKeyEvent(e);
+                          int acc = deadAccent;
+                          deadAccent = 0;
+                          if (u == 0) return super.dispatchKeyEvent(e);
+                          int both = android.view.KeyCharacterMap.getDeadChar(acc, u);
+                          String out = new String(Character.toChars(both != 0 ? both : acc));
+                          if (both == 0 && u != ' ') out += new String(Character.toChars(u));
+                          typeText(out);
+                          eatenKeys.add(code);
+                          return true;
+                      }
+
+                      private void typeText(String t) {
+                          evaluateJavascript("document.execCommand('insertText',false," + org.json.JSONObject.quote(t) + ")", null);
+                      }
                   };
                   root.addView(webView, new FrameLayout.LayoutParams(MP, MP));
                   setContentView(root);
