@@ -82,12 +82,18 @@ jobs:
                   }
               }
 
+              lint {
+                  checkReleaseBuilds false
+              }
+
               buildTypes {
                   debug {
                       minifyEnabled false
                   }
                   release {
                       minifyEnabled false
+                      debuggable false
+                      signingConfig signingConfigs.debug
                   }
               }
               compileOptions {
@@ -359,6 +365,16 @@ jobs:
                       else registerReceiver(chgRx, cf);
                   } catch (Throwable t) { chgRx = null; }
                   prefs = getSharedPreferences("vn", MODE_PRIVATE);
+                  // Galeri/kamera acikken ana ekran tusu veya ekran kapanmasi
+                  try {
+                      awayRx = new android.content.BroadcastReceiver() {
+                          @Override public void onReceive(Context c, Intent i) { if (pickOpen) pickLeft = true; }
+                      };
+                      IntentFilter af = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+                      af.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+                      if (Build.VERSION.SDK_INT >= 33) registerReceiver(awayRx, af, Context.RECEIVER_EXPORTED);
+                      else registerReceiver(awayRx, af);
+                  } catch (Throwable t) { awayRx = null; }
                   themeBg = prefs.getInt("themeBg", 0xFF000000);
                   getWindow().setStatusBarColor(themeBg);
                   barIcons(themeBg);
@@ -416,6 +432,7 @@ jobs:
                   buildLimitCover();
                   webView.setVisibility(View.INVISIBLE); // guncelleme kontrolu bitene kadar site gizli
 
+                  WebView.setWebContentsDebuggingEnabled(false);
                   WebSettings s = webView.getSettings();
                   try { if (Build.VERSION.SDK_INT >= 26) webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Throwable ignored) { }
                   s.setSaveFormData(false);
@@ -495,6 +512,13 @@ jobs:
                   });
 
                   webView.addJavascriptInterface(new Object() {
+                  // PIN deneme siniri: 3 yanlis = 30 dk. Telefon saatine bakmaz.
+                  @JavascriptInterface
+                  public long pinWait() { return pinWaitMs(); }
+                  @JavascriptInterface
+                  public void pinFail() { pinFailed(); }
+                  @JavascriptInterface
+                  public void pinReset() { prefs.edit().remove("pinBad").remove("pinLeft").commit(); }
                       @JavascriptInterface
                       public void setSecure(final boolean secure) {
                           runOnUiThread(() -> {
@@ -750,6 +774,110 @@ jobs:
                   checkForUpdate();
                   checkGate();
               }
+
+              // ===================== PIN KILIDI =====================
+              private int bootCount() {
+                  return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+              }
+
+              private synchronized long pinWaitMs() {
+                  long left = prefs.getLong("pinLeft", 0);
+                  if (left <= 0) return 0;
+                  long now = android.os.SystemClock.elapsedRealtime();
+                  int boot = bootCount();
+                  long passed = boot == prefs.getInt("pinBoot", 0) ? now - prefs.getLong("pinAt", 0) : now;
+                  left = Math.max(0, left - Math.max(0, passed));
+                  prefs.edit().putLong("pinLeft", left).putLong("pinAt", now).putInt("pinBoot", boot).commit();
+                  return left;
+              }
+
+              private synchronized void pinFailed() {
+                  if (pinWaitMs() > 0) return;
+                  int n = prefs.getInt("pinBad", 0) + 1;
+                  SharedPreferences.Editor e = prefs.edit();
+                  if (n >= 3) {
+                      n = 0;
+                      e.putLong("pinLeft", 30 * 60 * 1000L)
+                       .putLong("pinAt", android.os.SystemClock.elapsedRealtime())
+                       .putInt("pinBoot", bootCount());
+                  }
+                  e.putInt("pinBad", n).commit();
+              }
+
+              // ===================== PIN SAYACINI SIFIRLAMA HAREKETI =====================
+              // Yuzustu -> dik tut -> saga sola salla -> tekrar yuzustu. Sadece sayac isliyorken etkilidir.
+              static final class ResetGesture {
+                  private int step = 0, dir = 0, swings = 0;
+                  private long downSince = 0, deadline = 0, lastSwing = 0;
+
+                  // x, y, z: ivmeolcer (m/s2), now: ms. Hareket tamamlaninca true doner.
+                  boolean feed(float x, float y, float z, long now) {
+                      if (step > 0 && now > deadline) step = 0; // adimlar arasi en fazla 5 sn
+
+                      boolean held = false; // yuzustu ve en az 0,3 sn oyle duruyor
+                      if (z < -7.3f && Math.abs(x) < 5.2f && Math.abs(y) < 4.8f) {
+                          if (downSince == 0) downSince = now;
+                          held = now - downSince >= 300;
+                      } else {
+                          downSince = 0;
+                      }
+
+                      if (step == 0) {
+                          if (held) next(1, now);
+                      } else if (step == 1) {
+                          if (held) deadline = now + 5000;
+                          else if (y > 5f && Math.abs(x) < 4f && z > -4f) { next(2, now); dir = 0; swings = 0; }
+                      } else if (step == 2) {
+                          if (held) next(1, now);
+                          else if (Math.abs(x) > 6f) {
+                              int d = x > 0 ? 1 : -1;
+                              if (d != dir) {
+                                  if (now - lastSwing > 700) swings = 0; // arada durulduysa bastan say
+                                  dir = d;
+                                  lastSwing = now;
+                                  if (++swings >= 4) next(3, now);
+                              }
+                          }
+                      } else {
+                          if (held) { step = 0; return true; }
+                          if (Math.abs(x) > 6f) deadline = now + 5000; // sallama suruyor
+                      }
+                      return false;
+                  }
+
+                  private void next(int s, long now) { step = s; deadline = now + 5000; }
+              }
+
+              private final ResetGesture resetGesture = new ResetGesture();
+              private final android.hardware.SensorEventListener resetSensor = new android.hardware.SensorEventListener() {
+                  @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+                      if (!resetGesture.feed(e.values[0], e.values[1], e.values[2], android.os.SystemClock.elapsedRealtime())) return;
+                      if (pinWaitMs() <= 0) return;
+                      prefs.edit().remove("pinBad").remove("pinLeft").commit();
+                      try { // kisa titresim: sayac sifirlandi
+                          android.os.Vibrator v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                          if (v != null) v.vibrate(150);
+                      } catch (Throwable ignored) { }
+                  }
+                  @Override public void onAccuracyChanged(android.hardware.Sensor s, int accuracy) { }
+              };
+
+              private void watchResetGesture(boolean on) {
+                  try {
+                      android.hardware.SensorManager sm = (android.hardware.SensorManager) getSystemService(Context.SENSOR_SERVICE);
+                      if (sm == null) return;
+                      sm.unregisterListener(resetSensor);
+                      if (!on) return;
+                      android.hardware.Sensor a = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+                      if (a != null) sm.registerListener(resetSensor, a, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+                  } catch (Throwable ignored) { }
+              }
+
+              // ===================== GALERI / KAMERA KORUMASI =====================
+              private static final long PICK_MAX_MS = 0; // 0: galeri/kameradan her donuste PIN sorulur
+              private boolean pickOpen = false, pickLeft = false;
+              private long pickAt = 0;
+              private android.content.BroadcastReceiver awayRx;
 
               // ===================== BOLUNMUS EKRAN / ACILIR PENCERE ENGELI (3828 PIN'i) =====================
               // Site 3828 ile girilince setLimited(true) der; 6687'de false kalir ve hicbir kisit yoktur.
@@ -1293,6 +1421,12 @@ jobs:
 
               @Override
               protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == FILE_REQ || requestCode == CAMERA_REQ) {
+                      boolean hide = pickLeft || resultCode != RESULT_OK
+                              || android.os.SystemClock.elapsedRealtime() - pickAt >= PICK_MAX_MS;
+                      pickOpen = false;
+                      if (hide) evalJs("window.__vnBg&&window.__vnBg();window.__vnFg&&window.__vnFg()");
+                  }
                   if (requestCode == CAMERA_REQ && fileCallback != null) {
                       Uri[] result = null;
                       if (resultCode == RESULT_OK && cameraUri != null) {
@@ -1698,6 +1832,7 @@ jobs:
               protected void onResume() {
                   super.onResume();
                   actPaused = false;
+                  watchResetGesture(true);
                   startHwKbWatch();
                   hwKbChanged();
                   applyFullscreen();
@@ -1792,6 +1927,11 @@ jobs:
               @Override
               public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
                   suppressHide = true;
+                  if (requestCode == FILE_REQ || requestCode == CAMERA_REQ) {
+                      pickOpen = true;
+                      pickLeft = false;
+                      pickAt = android.os.SystemClock.elapsedRealtime();
+                  }
                   // Acma basarisiz olursa (activity hic durmazsa) bayrak takili kalmasin
                   fgH.postDelayed(() -> { if (!stoppedNow) suppressHide = false; }, 2000);
                   super.startActivityForResult(intent, requestCode, options);
@@ -2044,6 +2184,7 @@ jobs:
               @Override
               protected void onDestroy() {
                   try { recMusicHold(false); } catch (Throwable ignored) { }
+                  if (awayRx != null) { try { unregisterReceiver(awayRx); } catch (Throwable ignored) { } awayRx = null; }
                   if (chgRx != null) { try { unregisterReceiver(chgRx); } catch (Throwable ignored) { } chgRx = null; }
                   if (netCb != null) {
                       try {
@@ -2066,6 +2207,7 @@ jobs:
               protected void onPause() {
                   super.onPause();
                   actPaused = true;
+                  watchResetGesture(false);
                   limitCheck();
                   stopHwKbWatch();
                   CookieManager.getInstance().flush();
@@ -2094,20 +2236,20 @@ jobs:
           echo "VC=$VC" >> "$GITHUB_ENV"
           # Guncelleme kontrolu icin bu deponun adini koda yaz
           sed -i "s#__REPO__#${{ github.repository }}#" app/src/main/java/com/vn/app/MainActivity.java
-          gradle assembleDebug --no-daemon -Pvc=$VC -Pvn=1.$VC
+          gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=1.$VC
 
       - name: APK yukle
         uses: actions/upload-artifact@v4
         with:
           name: VN-apk
-          path: ${{ runner.temp }}/vnapp/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/vnapp/app/build/outputs/apk/release/app-release.apk
 
       - name: Guncelleme yayini olustur
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
         run: |
-          cp "$RUNNER_TEMP/vnapp/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/VN.apk"
+          cp "$RUNNER_TEMP/vnapp/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/VN.apk"
           if [ -z "$NOTES" ]; then NOTES="Uygulamanin yeni surumu hazir."; fi
           # Ayni numarali yayin zaten varsa (Re-run), once sil
           gh release delete "v$VC" --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
